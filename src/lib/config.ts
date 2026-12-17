@@ -323,6 +323,8 @@ export const ENDPOINTS = {
   SA_ORG_VERIFY: (id: string) => `/superadmin/organizations/${id}/verify/`,
   SA_USERS: '/auth/users/',
   SA_USER: (id: string) => `/auth/users/${id}/`,
+  // Body {reason}, required (backend #325).
+  SA_USER_SUSPEND: (id: string) => `/auth/users/${id}/suspend/`,
   SA_USER_ACTIVATE: (id: string) => `/auth/users/${id}/activate/`,
   // Emails the user a one-time link (backend #309, FLAG-252).
   SA_USER_SEND_RESET: (id: string) => `/auth/users/${id}/send-password-reset/`,

@@ -710,8 +710,9 @@ describe('Superadmin — user detail panel (w2-k2)', () => {
     const panel = await openDetail();
     fireEvent.click(within(panel).getByRole('button', { name: 'Suspend' }));
     const confirm = screen.getAllByRole('dialog').find((d) => d !== panel)!;
+    fireEvent.change(within(confirm).getByRole('textbox', { name: /reason/i }), { target: { value: 'left the clinic' } });
     fireEvent.click(within(confirm).getByRole('button', { name: 'Suspend' }));
-    await waitFor(() => expect(dataActionMock).toHaveBeenCalledWith('/auth/users/u-2/', 'DELETE', undefined));
+    await waitFor(() => expect(dataActionMock).toHaveBeenCalledWith('/auth/users/u-2/suspend/', 'POST', { reason: 'left the clinic' }));
   });
 
   // w5-b1 / FLAG-252: backend #309 emails the user a one-time link; the admin
@@ -853,14 +854,48 @@ describe('Superadmin — Users page', () => {
     });
   });
 
-  it('suspending a user calls DELETE on the user endpoint (new capability)', async () => {
+  async function openSuspendDialog() {
     await openPage('Users', 'Chidi Okafor');
     const activeRow = screen.getByText('Amara Nwosu').closest('tr')!;
     fireEvent.click(within(activeRow).getByRole('button', { name: 'Suspend' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Suspend' }));
+    return screen.getByRole('dialog');
+  }
+
+  it('suspending a user POSTs the trimmed reason to /suspend/ (backend #325)', async () => {
+    const dialog = await openSuspendDialog();
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /reason/i }), { target: { value: '  left the clinic  ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Suspend' }));
     await waitFor(() => {
-      expect(dataActionMock).toHaveBeenCalledWith('/auth/users/u-2/', 'DELETE', undefined);
+      expect(dataActionMock).toHaveBeenCalledWith('/auth/users/u-2/suspend/', 'POST', { reason: 'left the clinic' });
     });
+  });
+
+  it('Suspend stays disabled until the reason has real text', async () => {
+    const dialog = await openSuspendDialog();
+    const go = within(dialog).getByRole('button', { name: 'Suspend' });
+    expect(go).toBeDisabled();
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /reason/i }), { target: { value: '   ' } });
+    expect(go).toBeDisabled();
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /reason/i }), { target: { value: 'x' } });
+    expect(go).toBeEnabled();
+  });
+
+  it('a 400 shows the server message under the field and keeps the dialog and text', async () => {
+    dataActionMock.mockRejectedValueOnce(new ClientApiError(400, { code: 'BAD_REQUEST', details: { reason: ['Ensure this field has no more than 500 characters.'] }, error: 'reason: Ensure this field has no more than 500 characters.' }, 'reason: Ensure this field has no more than 500 characters.'));
+    const dialog = await openSuspendDialog();
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /reason/i }), { target: { value: 'because' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Suspend' }));
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('Ensure this field has no more than 500 characters.'));
+    expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: /reason/i })).toHaveValue('because');
+  });
+
+  it('the reason box is cleared when the dialog is reopened', async () => {
+    const dialog = await openSuspendDialog();
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /reason/i }), { target: { value: 'stale' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    const activeRow = screen.getByText('Amara Nwosu').closest('tr')!;
+    fireEvent.click(within(activeRow).getByRole('button', { name: 'Suspend' }));
+    expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: /reason/i })).toHaveValue('');
   });
 
   it('invite submits POST /auth/users/ without a password field', async () => {

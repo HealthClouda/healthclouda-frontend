@@ -8,6 +8,19 @@ afterEach(cleanup);
  * Review of #232: each confirm style pins its icon, its chip colour and its
  * button, so a later edit can't quietly turn Activate amber or Suspend blue.
  */
+describe('ConfirmDialog children', () => {
+  it('without children it renders no extra content and an enabled confirm button', () => {
+    render(<ConfirmDialog open onClose={() => {}} onConfirm={() => {}} title="T" description="D" confirmLabel="Go" />);
+    expect(screen.getByRole('button', { name: 'Go' })).toBeEnabled();
+    expect(screen.queryByTestId('extra')).toBeNull();
+  });
+  it('renders children and honours confirmDisabled', () => {
+    render(<ConfirmDialog open onClose={() => {}} onConfirm={() => {}} title="T" description="D" confirmLabel="Go" confirmDisabled><p data-testid="extra">hi</p></ConfirmDialog>);
+    expect(screen.getByTestId('extra')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Go' })).toBeDisabled();
+  });
+});
+
 describe('ConfirmDialog styles', () => {
   it.each([
     ['primary', 'info', 'bg-chip text-primary', 'bg-primary'],
