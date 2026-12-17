@@ -944,6 +944,10 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
   const { toast } = useToast();
   const [confirm, setConfirm] = useState<{ user: StaffMember; action: keyof typeof USER_ACTIONS } | null>(null);
   const [working, setWorking] = useState(false);
+  // Suspend needs a reason (backend #325); cleared whenever the dialog opens or closes.
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState('');
+  useEffect(() => { setReason(''); setReasonError(''); }, [confirm]);
   const [invitePanel, setInvitePanel] = useState(false);
   const [form, setForm] = useState<UserCreateInput>(EMPTY_USER_FORM);
   const [saving, setSaving] = useState(false);
@@ -997,9 +1001,10 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
   async function runAction() {
     if (!confirm) return;
     setWorking(true);
+    let keepOpen = false;
     try {
       if (confirm.action === 'suspend') {
-        await apiAction(ENDPOINTS.SA_USER(confirm.user.id), 'DELETE');
+        await apiAction(ENDPOINTS.SA_USER_SUSPEND(confirm.user.id), 'POST', { reason: reason.trim() });
         toast.success('User suspended');
       } else if (confirm.action === 'reset') {
         // A 429 lands in the catch below; no retry (backend #319).
@@ -1014,10 +1019,16 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
       if (confirm.action !== 'reset') refetch();
       if (detailId === confirm.user.id) detail.refetch();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Action failed');
+      const fieldError = (e as { data?: { details?: { reason?: string[] } } }).data?.details?.reason?.[0];
+      if (confirm.action === 'suspend' && e instanceof ClientApiError && e.status === 400 && fieldError) {
+        setReasonError(fieldError);
+        keepOpen = true; // dialog stays open, text intact
+      } else {
+        toast.error(e instanceof Error ? e.message : 'Action failed');
+      }
     } finally {
       setWorking(false);
-      setConfirm(null);
+      if (!keepOpen) setConfirm(null);
     }
   }
 
@@ -1274,14 +1285,24 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
 
       <ConfirmDialog
         open={!!confirm}
-        onClose={() => setConfirm(null)}
+        onClose={() => { if (!working) setConfirm(null); }} // in flight: a refused reason must land in an open dialog
         onConfirm={runAction}
         loading={working}
         title={confirm ? USER_ACTIONS[confirm.action].title : ''}
         description={confirm ? USER_ACTIONS[confirm.action].describe(`${confirm.user.first_name} ${confirm.user.last_name}`, confirm.user.email) : ''}
         confirmLabel={confirm ? USER_ACTIONS[confirm.action].label : ''}
         confirmVariant={confirm ? USER_ACTIONS[confirm.action].variant : 'primary'}
-      />
+        confirmDisabled={confirm?.action === 'suspend' && !reason.trim()}
+      >
+        {confirm?.action === 'suspend' && (
+          <div>
+            <label htmlFor="suspend-reason" className="block text-xs font-medium text-text-soft mb-1">Reason (required)</label>
+            <textarea id="suspend-reason" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className={`${formInputClass} h-auto py-2`} />
+            <p className="text-[11px] text-text-soft mt-1">Recorded in the audit log.</p>
+            {reasonError && <p role="alert" className="text-xs font-semibold text-danger mt-1">{reasonError}</p>}
+          </div>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

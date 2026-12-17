@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { Modal } from './Modal';
 import { Button } from './Button';
 
@@ -14,6 +15,9 @@ interface ConfirmDialogProps {
    *  side effect worth reading (not destructive enough for red). */
   confirmVariant?: 'primary' | 'warning' | 'danger';
   loading?: boolean;
+  /** Extra content (e.g. a required field) between the description and the buttons. */
+  children?: ReactNode;
+  confirmDisabled?: boolean;
 }
 
 function WarningIcon() {
@@ -41,6 +45,8 @@ export function ConfirmDialog({
   confirmLabel = 'Confirm',
   confirmVariant = 'danger',
   loading,
+  children,
+  confirmDisabled,
 }: ConfirmDialogProps) {
   return (
     <Modal
@@ -56,11 +62,13 @@ export function ConfirmDialog({
           <Button variant="secondary" className="flex-1" onClick={onClose} disabled={loading}>
             Cancel
           </Button>
-          <Button variant={confirmVariant === 'danger' ? 'danger' : 'primary'} className="flex-1" onClick={onConfirm} loading={loading}>
+          <Button variant={confirmVariant === 'danger' ? 'danger' : 'primary'} className="flex-1" onClick={onConfirm} loading={loading} disabled={confirmDisabled}>
             {confirmLabel}
           </Button>
         </>
       }
-    />
+    >
+      {children}
+    </Modal>
   );
 }
