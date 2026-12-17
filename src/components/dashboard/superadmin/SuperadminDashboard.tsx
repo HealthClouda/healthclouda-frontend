@@ -1285,7 +1285,7 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
 
       <ConfirmDialog
         open={!!confirm}
-        onClose={() => setConfirm(null)}
+        onClose={() => { if (!working) setConfirm(null); }} // in flight: a refused reason must land in an open dialog
         onConfirm={runAction}
         loading={working}
         title={confirm ? USER_ACTIONS[confirm.action].title : ''}

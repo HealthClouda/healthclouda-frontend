@@ -880,6 +880,18 @@ describe('Superadmin — Users page', () => {
     expect(go).toBeEnabled();
   });
 
+  it('Escape while the suspend is in flight does not close the dialog, so a 400 is still seen', async () => {
+    let reject!: (e: unknown) => void;
+    dataActionMock.mockReturnValueOnce(new Promise((_, r) => { reject = r; }));
+    const dialog = await openSuspendDialog();
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /reason/i }), { target: { value: 'because' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Suspend' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    reject(new ClientApiError(400, { code: 'BAD_REQUEST', details: { reason: ['Too long.'] }, error: 'reason: Too long.' }, 'reason: Too long.'));
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('Too long.'));
+  });
+
   it('a 400 shows the server message under the field and keeps the dialog and text', async () => {
     dataActionMock.mockRejectedValueOnce(new ClientApiError(400, { code: 'BAD_REQUEST', details: { reason: ['Ensure this field has no more than 500 characters.'] }, error: 'reason: Ensure this field has no more than 500 characters.' }, 'reason: Ensure this field has no more than 500 characters.'));
     const dialog = await openSuspendDialog();
