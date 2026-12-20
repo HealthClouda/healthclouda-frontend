@@ -33,3 +33,52 @@ describe('w5-b6 group 4a — notifications dropdown', () => {
     expect(screen.queryByText('Notifications')).toBeNull();
   });
 });
+
+// Group 5: on a phone (below 640px) the header hid the page's only h1, and the
+// patient dashboard is a phone screen. The heading is now visually hidden there
+// but still read out.
+describe('page heading on a phone (group 5)', () => {
+  it('the title h1 is visually hidden below 640px, not removed', () => {
+    render(<DashboardHeader user={user} pageTitle="My records" onMenuClick={vi.fn()} />);
+    const h1 = screen.getByRole('heading', { level: 1, name: 'My records' });
+    expect(h1.className).toMatch(/(^|\s)sr-only(\s|$)/);
+    expect(h1.className).toMatch(/sm:not-sr-only/);
+    expect(h1.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+  });
+
+  it('with a breadcrumb, a phone still gets an h1 naming the current step', () => {
+    render(<DashboardHeader user={user} pageTitle="Organisations" crumb={{ label: 'Third Clinic', onBack: vi.fn() }} onMenuClick={vi.fn()} />);
+    const phone = screen.getAllByRole('heading', { level: 1, name: 'Third Clinic' })
+      .find((h) => /(^|\s)sr-only(\s|$)/.test(h.className) && /sm:hidden/.test(h.className));
+    expect(phone).toBeDefined();
+  });
+});
+
+// Group 5 (walk of #238): notices showed no time and could not be opened.
+describe('notification items (group 5)', () => {
+  it('shows when each notice arrived', () => {
+    const created_at = new Date(Date.now() - 5 * 60_000).toISOString();
+    render(<DashboardHeader user={user} pageTitle="D" onMenuClick={vi.fn()} notificationCount={1}
+      notifications={[{ id: 'n1', message: 'Walk Test sent a message.', read: false, created_at }]} />);
+    fireEvent.click(screen.getByRole('button', { name: '1 unread notifications' }));
+    expect(screen.getByText(/5 min|5m|minutes ago/i)).toBeInTheDocument();
+  });
+
+  it('a notice with somewhere to go is a button that goes there and closes the list', () => {
+    const onOpen = vi.fn();
+    render(<DashboardHeader user={user} pageTitle="D" onMenuClick={vi.fn()} notificationCount={1}
+      notifications={[{ id: 'n1', message: 'Walk Test sent a message.', read: false, created_at: new Date().toISOString(), onOpen }]} />);
+    fireEvent.click(screen.getByRole('button', { name: '1 unread notifications' }));
+    fireEvent.click(screen.getByRole('button', { name: /Walk Test sent a message\./ }));
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(screen.queryByText('Notifications')).toBeNull();
+  });
+
+  it('a notice with nowhere to go stays plain text', () => {
+    render(<DashboardHeader user={user} pageTitle="D" onMenuClick={vi.fn()} notificationCount={1}
+      notifications={[{ id: 'n1', message: 'Merge escalated.', read: false, created_at: new Date().toISOString() }]} />);
+    fireEvent.click(screen.getByRole('button', { name: '1 unread notifications' }));
+    expect(screen.queryByRole('button', { name: /Merge escalated\./ })).toBeNull();
+    expect(screen.getByText('Merge escalated.')).toBeInTheDocument();
+  });
+});

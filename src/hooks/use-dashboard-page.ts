@@ -18,6 +18,18 @@ function subscribe(onChange: () => void) {
 // Not decoded: nav ids are plain ASCII, and decoding a garbled link (`#%E0%A4%A`) throws.
 const readHash = () => window.location.hash.slice(1);
 
+// `#<screen>/<id>`: the id goes into an API path, so only a plain id is taken:
+// no `/`, `.` or `%` can steer the request to another route (group 5).
+const PLAIN_ID = /^[A-Za-z0-9-]{1,64}$/;
+
+function pushHash(target: string) {
+  const { pathname, search } = window.location;
+  // `null`, not the current state: Next.js only records the new URL (and so
+  // keeps it on its own later address writes) when the state isn't its own.
+  window.history.pushState(null, '', target ? `#${target}` : pathname + search);
+  listeners.forEach((l) => l());
+}
+
 /**
  * The dashboard's current screen, kept in the address as `#<nav id>` so browser
  * Back/Forward move between screens and a reload stays on the same one. The first
@@ -27,19 +39,35 @@ const readHash = () => window.location.hash.slice(1);
 export function useDashboardPage(nav: NavItem[]): [string, (page: string) => void] {
   const home = nav[0].id;
   const hash = useSyncExternalStore(subscribe, readHash, () => '');
-  const page = nav.some((n) => n.id === hash && !n.soon) ? hash : home;
+  const screen = hash.split('/')[0];
+  const page = nav.some((n) => n.id === screen && !n.soon) ? screen : home;
 
   const setPage = useCallback((next: string) => {
     // Compare with the live address, not the rendered page: a double click runs
     // before the re-render, and a bad `#billing` must still clear on Home.
     const target = next === home ? '' : next;
     if (readHash() === target) return;
-    const { pathname, search } = window.location;
-    // `null`, not the current state: Next.js only records the new URL (and so
-    // keeps it on its own later address writes) when the state isn't its own.
-    window.history.pushState(null, '', target ? `#${target}` : pathname + search);
-    listeners.forEach((l) => l());
+    pushHash(target);
   }, [home]);
 
   return [page, setPage];
+}
+
+/**
+ * The record open on a screen (an organisation's detail view), kept in the
+ * address as `#<screen>/<id>` so browser Back closes it and a reload keeps it
+ * open. Opening pushes a history entry; closing goes to the bare screen.
+ */
+export function useDashboardDetail(screen: string): [string | null, (id: string | null) => void] {
+  const hash = useSyncExternalStore(subscribe, readHash, () => '');
+  const [at, id] = hash.split('/');
+  const open = at === screen && id !== undefined && PLAIN_ID.test(id) ? id : null;
+
+  const setOpen = useCallback((next: string | null) => {
+    const target = next ? `${screen}/${next}` : screen;
+    if (readHash() === target) return;
+    pushHash(target);
+  }, [screen]);
+
+  return [open, setOpen];
 }

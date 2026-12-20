@@ -60,3 +60,17 @@ describe('StatCard', () => {
     expect(screen.getByText('1234567').className).toMatch(/\btruncate\b/);
   });
 });
+
+// Group 5 (from #233): a label that wraps to two lines pushed its number ~18px
+// below the numbers beside it, because the text block was centred vertically.
+// The label now sits at the top and the number at the bottom of a stretched
+// column, so numbers line up across a row however the labels wrap.
+describe('StatCard: numbers line up across a row (group 5)', () => {
+  it('pins the label to the top and the number to the bottom of the card', () => {
+    render(<StatCard label="Active Organisations" value={4} icon={icon} />);
+    const column = screen.getByText('Active Organisations').parentElement!;
+    expect(column.className).toMatch(/(^|\s)self-stretch(\s|$)/);
+    expect(column.className).toMatch(/(^|\s)justify-between(\s|$)/);
+    expect(column.className).toMatch(/(^|\s)flex-col(\s|$)/);
+  });
+});

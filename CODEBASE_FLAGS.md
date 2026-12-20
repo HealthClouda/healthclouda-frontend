@@ -1007,8 +1007,13 @@ and any remaining accepted risk is documented here or in `SECURITY_BASELINE.md`.
 
 ---
 
-### FLAG-201 — `Modal` focus handling is nominal, not a real trap
-**Severity:** P2 · **Area:** Accessibility · **Owner:** @Qeeyat · **Status:** OPEN
+### FLAG-201 — `Modal` focus handling is nominal, not a real trap ✅ RESOLVED 2026-12-20
+**Severity:** P2 · **Area:** Accessibility · **Owner:** @Qeeyat · **Status:** RESOLVED (group 5 PR, @Bastoh)
+
+**Resolution:** every "done when" point, in `Modal.tsx`, which every confirm and form dialog sits on: Tab and
+Shift+Tab wrap inside the open dialog; focus goes back to whatever opened it; the page behind does not
+scroll while it is open (and the previous value is restored); title and description ids come from
+`useId()`. Also: a dialog with a text box puts the cursor in it. Tests in `Modal.test.tsx`, each RED first.
 **Found:** 2026-08-13, reviewing PR #69 (DASH-1 overlays)
 
 `src/components/ui/Modal.tsx` focuses the panel once on open, but that's the extent of it:

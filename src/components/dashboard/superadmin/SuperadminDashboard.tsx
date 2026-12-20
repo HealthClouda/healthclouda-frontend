@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback, useId, useMemo, useRef } from 'react';
-import { useDashboardPage } from '@/hooks/use-dashboard-page';
+import { Fragment, useState, useEffect, useCallback, useId, useMemo, useRef } from 'react';
+import { useDashboardPage, useDashboardDetail } from '@/hooks/use-dashboard-page';
 import { useWideViewport } from '@/hooks/use-wide-viewport';
 import { DashboardShell, useDashboardCrumb, type NavItem } from '@/components/layout/DashboardShell';
 import { StatCard } from '@/components/dashboard/StatCard';
@@ -546,19 +546,21 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  // w2-k1: "View" opens the detail view in place of the table.
-  const [viewingId, setViewingId] = useState<string | null>(null);
+  // w2-k1: "View" opens the detail view in place of the table. Kept in the
+  // address (#organizations/<id>) so browser Back closes it (group 5).
+  const [viewingId, setViewingId] = useDashboardDetail('organizations');
   const orgDetail = useApi<OrganizationDetail>(viewingId ? ENDPOINTS.SA_ORG(viewingId) : null);
   // Going back removes the button just pressed (breadcrumb or ← Back), so focus
   // lands on the list's heading instead of <body> (review of #233).
   const listHeading = useRef<HTMLHeadingElement>(null);
-  const returning = useRef(false);
+  // Any return to the list (breadcrumb, ← Back, or the browser's Back) moves focus.
+  const wasViewing = useRef(viewingId);
   useEffect(() => {
-    if (viewingId !== null || !returning.current) return;
-    returning.current = false;
-    listHeading.current?.focus();
+    const returned = wasViewing.current !== null && viewingId === null;
+    wasViewing.current = viewingId;
+    if (returned) listHeading.current?.focus();
   }, [viewingId]);
-  const closeDetail = () => { returning.current = true; setViewingId(null); };
+  const closeDetail = () => setViewingId(null);
   const [staffVersion, setStaffVersion] = useState(0);
 
   function openAdd() {
@@ -1345,11 +1347,9 @@ function MessagesPage({ onChanged }: { onChanged: () => void }) {
   const [bodyError, setBodyError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
-  // `leavesView`: under a filter the row drops out. If it was the only row on a
-  // later page, that page no longer exists, so go back one (review of #238).
-  function changed(leavesView = false) {
-    if (leavesView && messages.length === 1 && page > 1) setPage(page - 1);
-    else refetch();
+  // A page that stops existing after an action is handled by usePaginatedList.
+  function changed() {
+    refetch();
     onChanged();
   }
 
@@ -1358,7 +1358,7 @@ function MessagesPage({ onChanged }: { onChanged: () => void }) {
     try {
       await apiAction(ENDPOINTS.SA_CONTACT_HANDLED(m.id), m.handled_at ? 'DELETE' : 'POST');
       toast.success(m.handled_at ? 'Message reopened' : 'Marked as handled');
-      changed(filter !== '');
+      changed();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Action failed');
     } finally {
@@ -1400,7 +1400,13 @@ function MessagesPage({ onChanged }: { onChanged: () => void }) {
         <div className="text-[13px] font-semibold text-ink">{m.first_name} {m.last_name}</div>
         {/* Encoded (review of #203): the address comes from the public form, and
             an unencoded `?`/`&`/`=` would add fields such as a hidden Bcc. */}
-        <a href={`mailto:${encodeURIComponent(m.email).replace(/%40/g, '@')}`} className="block text-xs text-primary hover:underline break-all">{m.email}</a>
+        <a href={`mailto:${encodeURIComponent(m.email).replace(/%40/g, '@')}`} className="block text-xs text-primary hover:underline break-words">
+          {/* Break after @ or a dot, not mid-word (group 5). */}
+          {/* No lookbehind: Safari before 16.4 cannot parse one. */}
+          {m.email.replace(/([@.])/g, '$1\n').split('\n').map((part, i, all) => (
+            <Fragment key={i}>{part}{i < all.length - 1 && <wbr />}</Fragment>
+          ))}
+        </a>
         <div className="text-xs text-text-soft">{m.phone_number}</div>
       </div>
     ) },
@@ -1434,7 +1440,11 @@ function MessagesPage({ onChanged }: { onChanged: () => void }) {
     ) },
   ];
 
-  const summary = filter === 'false' ? `${count} open` : filter === 'true' ? `${count} handled` : `${count} from the website contact form, newest first`;
+  const summary = filter === 'false'
+    ? (count ? `${count} open` : 'No open messages')
+    : filter === 'true'
+      ? (count ? `${count} handled` : 'No handled messages')
+      : `${count} from the website contact form, newest first`;
 
   return (
     <div className="space-y-4">
@@ -1723,6 +1733,18 @@ export function SuperadminDashboard({ user, initialStats }: Props) {
   const notifList = notifs.data?.results ?? [];
   const unreadNotifs = notifList.filter((n) => !n.is_read);
 
+  // A new-enquiry notice opens Messages; opening it counts as reading it (group 5).
+  async function openEnquiryNotice(n: StaffNotificationItem) {
+    setPage('messages');
+    if (n.is_read) return;
+    try {
+      await apiAction(ENDPOINTS.STAFF_NOTIF_READ(n.id), 'PATCH');
+      notifs.refetch();
+    } catch {
+      // Not worth a toast: the notice just stays unread.
+    }
+  }
+
   // shortcut: marks the loaded page only (20), one request each; add a read-all route if a superadmin ever has more.
   async function markAllRead() {
     try {
@@ -1741,7 +1763,10 @@ export function SuperadminDashboard({ user, initialStats }: Props) {
       user={user}
       pageTitle={PAGE_TITLES[page]}
       notificationCount={unreadNotifs.length}
-      notifications={notifList.map((n) => ({ id: n.id, message: n.message, read: n.is_read, created_at: n.created_at }))}
+      notifications={notifList.map((n) => ({
+        id: n.id, message: n.message, read: n.is_read, created_at: n.created_at,
+        onOpen: n.notification_type === 'CONTACT_ENQUIRY' ? () => openEnquiryNotice(n) : undefined,
+      }))}
       onMarkAllRead={markAllRead}
       smallScreenGateFor="Super Admin"
     >
