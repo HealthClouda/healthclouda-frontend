@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { dataGet, dataAction } from '@/lib/client-api';
+import { dataGet, dataAction, ClientApiError } from '@/lib/client-api';
 import { useLiveTick } from './use-live-updates';
 import type { Paginated } from '@/types/dashboard';
 
@@ -8,6 +8,8 @@ export interface ApiState<T> {
   data: T | null;
   loading: boolean;
   error: string | null;
+  /** HTTP status of the failed load, when it had one. */
+  errorStatus?: number | null;
   refetch: () => void;
 }
 
@@ -15,6 +17,12 @@ export function useApi<T>(path: string | null): ApiState<T> {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(!!path);
   const [error, setError] = useState<string | null>(null);
+  // HTTP status of the failed load, if it had one: lets a pager tell a page
+  // that no longer exists (404) from any other failure (group 5).
+  // Tied to the path that failed: after the path changes, an old status must not
+  // count for the new one before its fetch runs (review of #239).
+  const [failed, setFailed] = useState<{ path: string; status: number } | null>(null);
+  const errorStatus = failed && failed.path === path ? failed.status : null;
 
   // FLAG-073 (#188 review): counts the loads a person or the page asked for.
   // A load only lands if no newer one has started since, so a background
@@ -27,11 +35,15 @@ export function useApi<T>(path: string | null): ApiState<T> {
     if (!path) { setLoading(false); return; }
     setLoading(true);
     setError(null);
+    setFailed(null);
     try {
       const fresh = await dataGet<T>(path);
       if (seq === foregroundSeq.current) setData(fresh);
     } catch (e) {
-      if (seq === foregroundSeq.current) setError(e instanceof Error ? e.message : 'Failed to load');
+      if (seq === foregroundSeq.current) {
+        setError(e instanceof Error ? e.message : 'Failed to load');
+        setFailed(e instanceof ClientApiError ? { path, status: e.status } : null);
+      }
     } finally {
       if (seq === foregroundSeq.current) setLoading(false);
     }
@@ -65,7 +77,7 @@ export function useApi<T>(path: string | null): ApiState<T> {
     };
   }, [tick, path]);
 
-  return { data, loading, error, refetch: fetchData };
+  return { data, loading, error, errorStatus, refetch: fetchData };
 }
 
 /**
@@ -273,7 +285,15 @@ export function usePaginatedList<T>(
     const sep = endpoint.includes('?') ? '&' : '?';
     path = `${endpoint}${sep}page_size=${pageSize}${effectivePage > 1 ? `&page=${effectivePage}` : ''}`;
   }
-  const { data, loading, error, refetch } = useApi<Paginated<T> | T[]>(path);
+  const { data, loading, error, errorStatus, refetch } = useApi<Paginated<T> | T[]>(path);
+
+  // Group 5: an action moved the only row of a later page out of this view, so
+  // the refetch asked for a page that no longer exists (DRF 404 "Invalid page").
+  // Step back a page instead of showing that error; repeats if needed.
+  const pageGone = errorStatus === 404 && effectivePage > 1;
+  useEffect(() => {
+    if (pageGone) setPage(effectivePage - 1);
+  }, [pageGone, effectivePage]);
 
   // Tolerate non-paginated (bare array) responses from hand-rolled APIViews.
   const items = Array.isArray(data) ? data : data?.results ?? [];
@@ -285,8 +305,8 @@ export function usePaginatedList<T>(
     page: effectivePage,
     setPage,
     totalPages: Math.max(1, Math.ceil(count / pageSize)),
-    loading,
-    error,
+    loading: loading || pageGone,
+    error: pageGone ? null : error,
     refetch,
   };
 }

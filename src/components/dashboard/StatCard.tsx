@@ -54,7 +54,9 @@ export function StatCard({
     >
       {/* Spans only: a clickable card is a <button>, which may hold inline content only.
           break-words / truncate keep a long label or number from running under the icon. */}
-      <span className="block min-w-0">
+      {/* Label top, number bottom of a stretched column: a label that wraps no
+          longer pushes its number below the ones beside it (group 5). */}
+      <span className="min-w-0 self-stretch flex flex-col justify-between">
       <span className="block text-[11.5px] font-semibold text-text-soft uppercase tracking-wide break-words">{label}</span>
       <span className="block truncate font-body font-black text-[29px] text-ink mt-1.5 tracking-[-0.02em] leading-none tabular-nums">
         {value ?? EMPTY_VALUE}

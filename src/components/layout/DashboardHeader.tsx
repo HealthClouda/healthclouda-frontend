@@ -2,12 +2,15 @@
 
 import { useState, useRef, useEffect } from 'react';
 import type { User } from '@/types/auth';
+import { timeAgo } from '@/lib/utils';
 
 export interface Notification {
   id: string;
   message: string;
   read: boolean;
   created_at: string;
+  /** Where the notice leads, if anywhere: it becomes a button (group 5). */
+  onOpen?: () => void;
 }
 
 interface DashboardHeaderProps {
@@ -72,6 +75,9 @@ export function DashboardHeader({
         </svg>
       </button>
       {pageTitle && crumb ? (
+        <>
+        {/* Below 640px the breadcrumb is hidden; keep the page's h1 for screen readers (group 5). */}
+        <h1 className="sr-only sm:hidden">{crumb.label}</h1>
         <nav aria-label="Breadcrumb" className="hidden sm:block min-w-0">
           <ol className="flex items-center gap-2 text-[14.5px] font-bold whitespace-nowrap">
             <li>
@@ -82,8 +88,11 @@ export function DashboardHeader({
             <li aria-current="page" className="min-w-0 truncate"><h1 className="inline text-ink">{crumb.label}</h1></li>
           </ol>
         </nav>
+        </>
       ) : pageTitle && (
-        <h1 className="text-[14.5px] font-bold text-ink whitespace-nowrap hidden sm:block">{pageTitle}</h1>
+        // Visually hidden below 640px, not removed: the patient dashboard is a
+        // phone screen and this is its only h1 (group 5).
+        <h1 className="text-[14.5px] font-bold text-ink whitespace-nowrap max-sm:sr-only">{pageTitle}</h1>
       )}
       {user.organization_name && (
         <span className="hidden md:inline-flex items-center px-2.5 py-1 rounded-full bg-chip text-primary text-xs font-semibold truncate max-w-[220px]">
@@ -133,16 +142,29 @@ export function DashboardHeader({
                 {notifications.length === 0 ? (
                   <p className="text-[12.5px] text-text-soft text-center py-8">You&apos;re all caught up</p>
                 ) : (
-                  notifications.slice(0, 10).map((n) => (
-                    <div
-                      key={n.id}
-                      className={`px-[18px] py-3 border-t border-row-hairline first:border-t-0 ${!n.read ? 'bg-chip/40' : ''}`}
-                    >
-                      <p className={`text-[12.5px] leading-snug ${!n.read ? 'font-semibold text-ink' : 'text-text-mid'}`}>
-                        {n.message}
-                      </p>
-                    </div>
-                  ))
+                  notifications.slice(0, 10).map((n) => {
+                    const body = (
+                      <>
+                        <p className={`text-[12.5px] leading-snug ${!n.read ? 'font-semibold text-ink' : 'text-text-mid'}`}>
+                          {n.message}
+                        </p>
+                        <p className="text-[11px] text-text-soft mt-0.5">{timeAgo(n.created_at)}</p>
+                      </>
+                    );
+                    const rowClass = `block w-full text-left px-[18px] py-3 border-t border-row-hairline first:border-t-0 ${!n.read ? 'bg-chip/40' : ''}`;
+                    return n.onOpen ? (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => { n.onOpen!(); setNotifOpen(false); }}
+                        className={`${rowClass} hover:bg-page focus-visible:bg-page transition-colors`}
+                      >
+                        {body}
+                      </button>
+                    ) : (
+                      <div key={n.id} className={rowClass}>{body}</div>
+                    );
+                  })
                 )}
               </div>
             </div>

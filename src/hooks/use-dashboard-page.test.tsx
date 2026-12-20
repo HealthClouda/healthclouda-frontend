@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useDashboardPage } from './use-dashboard-page';
+import { useDashboardPage, useDashboardDetail } from './use-dashboard-page';
 import type { NavItem } from '@/components/layout/Sidebar';
 
 /**
@@ -94,5 +94,53 @@ describe('useDashboardPage', () => {
     const { result } = renderHook(() => useDashboardPage(NAV));
     act(() => result.current[1]('overview'));
     expect(window.location.hash).toBe('');
+  });
+});
+
+// Group 5 (from #233): opening an organisation was in-page state, so browser
+// Back skipped past it to the previous screen. The open record now lives in
+// the address as `#<screen>/<id>`.
+describe('useDashboardDetail (group 5)', () => {
+  it('reads the open record from the address, and the screen is still the screen', () => {
+    goTo('#users/u-42');
+    const page = renderHook(() => useDashboardPage(NAV));
+    const detail = renderHook(() => useDashboardDetail('users'));
+    expect(page.result.current[0]).toBe('users');
+    expect(detail.result.current[0]).toBe('u-42');
+  });
+
+  it('opening pushes a history entry, so Back closes the record and stays on the screen', () => {
+    goTo('#users');
+    const { result } = renderHook(() => useDashboardDetail('users'));
+    act(() => result.current[1]('u-42'));
+    expect(window.location.hash).toBe('#users/u-42');
+    expect(result.current[0]).toBe('u-42');
+    act(() => { window.history.back(); });
+    return new Promise<void>((done) => setTimeout(() => {
+      expect(window.location.hash).toBe('#users');
+      expect(result.current[0]).toBeNull();
+      done();
+    }, 50));
+  });
+
+  it('closing goes back to the bare screen address', () => {
+    goTo('#users/u-42');
+    const { result } = renderHook(() => useDashboardDetail('users'));
+    act(() => result.current[1](null));
+    expect(window.location.hash).toBe('#users');
+    expect(result.current[0]).toBeNull();
+  });
+
+  // The id goes into an API path: a crafted link must not reach another route.
+  it.each(['../../auth/users', 'a.b', 'a%2Fb', 'a b', 'x'.repeat(65)])('ignores an id that is not a plain id: %s', (bad) => {
+    goTo(`#users/${bad}`);
+    const { result } = renderHook(() => useDashboardDetail('users'));
+    expect(result.current[0]).toBeNull();
+  });
+
+  it('an id under another screen is not this screen’s record', () => {
+    goTo('#audit/u-42');
+    const { result } = renderHook(() => useDashboardDetail('users'));
+    expect(result.current[0]).toBeNull();
   });
 });
