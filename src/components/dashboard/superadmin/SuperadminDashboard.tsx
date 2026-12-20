@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect, useCallback, useId, useRef } from 'react';
+import { useState, useEffect, useCallback, useId, useMemo, useRef } from 'react';
 import { useDashboardPage } from '@/hooks/use-dashboard-page';
+import { useWideViewport } from '@/hooks/use-wide-viewport';
 import { DashboardShell, useDashboardCrumb, type NavItem } from '@/components/layout/DashboardShell';
 import { StatCard } from '@/components/dashboard/StatCard';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
@@ -21,6 +22,7 @@ import type { User } from '@/types/auth';
 import type {
   SuperadminStats, OrgSummary, OrganizationDetail, OrganizationInput, StaffMember,
   StaffMemberDetail, UserCreateInput, AuditLogEntry, AuditAction, Paginated, ServiceCheck, SystemHealth, ContactMessage,
+  StaffNotificationItem,
 } from '@/types/dashboard';
 
 // ─── Icons ───────────────────────────────────────────────────────
@@ -1307,55 +1309,190 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
   );
 }
 
-// ─── Messages page (w2-b4) ───────────────────────────────────────
-// Read-only: GET /contact/contact-list/ has no search or delete. Deleting
-// waits on a retention policy (backend issue 285).
+// ─── Messages page (w2-b4, group 4c) ─────────────────────────────
+// No delete: that waits on a retention policy (backend issue 285).
+// Open until a superadmin marks it handled or a reply has gone out (backend #326).
 
-const messageColumns: DataTableColumn<ContactMessage>[] = [
-  { key: 'received', header: 'Received', className: 'whitespace-nowrap align-top', render: (m) => (
-    <span className="text-xs text-text-soft">{formatDateTime(m.created_at)}</span>
-  ) },
-  { key: 'from', header: 'From', className: 'align-top', render: (m) => (
-    <div>
-      <div className="text-[13px] font-semibold text-ink">{m.first_name} {m.last_name}</div>
-      {/* Encoded (review of #203): the address comes from the public form, and
-          an unencoded `?`/`&`/`=` would add fields such as a hidden Bcc. */}
-      <a href={`mailto:${encodeURIComponent(m.email).replace(/%40/g, '@')}`} className="block text-xs text-primary hover:underline break-all">{m.email}</a>
-      <div className="text-xs text-text-soft">{m.phone_number}</div>
-    </div>
-  ) },
-  { key: 'message', header: 'Message', className: 'align-top', render: (m) => (
-    <p className="text-[13px] text-text-mid whitespace-pre-wrap break-words max-w-xl">{m.message}</p>
-  ) },
-];
+type HandledFilter = '' | 'false' | 'true';
 
-function MessagesPage() {
+function ReplyHistory({ replies }: { replies: ContactMessage['replies'] }) {
+  if (!replies.length) return null;
+  return (
+    <ul className="mt-2.5 space-y-2 border-l-2 border-border pl-3">
+      {replies.map((r) => (
+        <li key={r.id}>
+          <p className="text-[11px] text-text-soft">
+            Reply from {r.sent_by_name ?? 'a superadmin'}, {formatDateTime(r.created_at)}
+            {r.email_sent_at ? '' : ' · Sending… (not sent yet)'}
+          </p>
+          <p className="text-[13px] text-text-mid whitespace-pre-wrap break-words max-w-xl">{r.body}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function MessagesPage({ onChanged }: { onChanged: () => void }) {
+  const { toast } = useToast();
+  const [filter, setFilter] = useState<HandledFilter>('');
+  const endpoint = filter ? `${ENDPOINTS.SA_CONTACT_LIST}?handled=${filter}` : ENDPOINTS.SA_CONTACT_LIST;
   const { items: messages, count, page, setPage, totalPages, loading, error, refetch } =
-    usePaginatedList<ContactMessage>(ENDPOINTS.SA_CONTACT_LIST);
+    usePaginatedList<ContactMessage>(endpoint);
+  const filterRef = useRef<HTMLSelectElement>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [replyTo, setReplyTo] = useState<ContactMessage | null>(null);
+  const [body, setBody] = useState('');
+  const [bodyError, setBodyError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+
+  function changed() {
+    refetch();
+    onChanged();
+  }
+
+  async function toggleHandled(m: ContactMessage) {
+    setBusyId(m.id);
+    try {
+      await apiAction(ENDPOINTS.SA_CONTACT_HANDLED(m.id), m.handled_at ? 'DELETE' : 'POST');
+      toast.success(m.handled_at ? 'Message reopened' : 'Marked as handled');
+      changed();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Action failed');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function openReply(m: ContactMessage) {
+    setBody('');
+    setBodyError(null);
+    setReplyTo(m);
+  }
+
+  async function sendReply() {
+    if (!replyTo) return;
+    setSending(true);
+    let keepOpen = false;
+    try {
+      await apiAction(ENDPOINTS.SA_CONTACT_REPLY(replyTo.id), 'POST', { body: body.trim() });
+      toast.success(`Reply on its way to ${replyTo.email}`);
+      changed();
+    } catch (e) {
+      const fieldError = (e as { data?: { details?: { body?: string[] } } }).data?.details?.body?.[0];
+      if (e instanceof ClientApiError && e.status === 400 && fieldError) {
+        setBodyError(fieldError);
+        keepOpen = true; // dialog stays open, text intact
+      } else {
+        toast.error(e instanceof Error ? e.message : 'Could not send the reply');
+      }
+    } finally {
+      setSending(false);
+      if (!keepOpen) setReplyTo(null);
+    }
+  }
+
+  const columns: DataTableColumn<ContactMessage>[] = [
+    { key: 'received', header: 'Received', className: 'whitespace-nowrap align-top', render: (m) => (
+      <span className="text-xs text-text-soft">{formatDateTime(m.created_at)}</span>
+    ) },
+    { key: 'from', header: 'From', className: 'align-top', render: (m) => (
+      <div>
+        <div className="text-[13px] font-semibold text-ink">{m.first_name} {m.last_name}</div>
+        {/* Encoded (review of #203): the address comes from the public form, and
+            an unencoded `?`/`&`/`=` would add fields such as a hidden Bcc. */}
+        <a href={`mailto:${encodeURIComponent(m.email).replace(/%40/g, '@')}`} className="block text-xs text-primary hover:underline break-all">{m.email}</a>
+        <div className="text-xs text-text-soft">{m.phone_number}</div>
+      </div>
+    ) },
+    { key: 'message', header: 'Message', className: 'align-top', render: (m) => (
+      <div>
+        <p className="text-[13px] text-text-mid whitespace-pre-wrap break-words max-w-xl">{m.message}</p>
+        <ReplyHistory replies={m.replies ?? []} />
+      </div>
+    ) },
+    { key: 'status', header: 'Status', className: 'align-top whitespace-nowrap', render: (m) => (
+      m.handled_at ? (
+        <div>
+          <StatusBadge status="CLOSED" label="Handled" />
+          {m.handled_by_name && <p className="text-[11px] text-text-soft mt-1">by {m.handled_by_name}</p>}
+        </div>
+      ) : <StatusBadge status="PENDING" label="Open" />
+    ) },
+    { key: 'actions', header: 'Actions', className: 'align-top', render: (m) => (
+      <div className="flex items-center gap-1.5">
+        <button onClick={() => openReply(m)} className="border border-border rounded-md px-2.5 py-1 text-[11.5px] font-semibold text-primary hover:bg-chip transition-colors whitespace-nowrap">
+          Reply
+        </button>
+        <button
+          onClick={() => toggleHandled(m)}
+          disabled={busyId === m.id}
+          className="border border-border rounded-md px-2.5 py-1 text-[11.5px] font-semibold text-text-mid hover:bg-chip transition-colors whitespace-nowrap disabled:opacity-50"
+        >
+          {m.handled_at ? 'Reopen' : 'Mark handled'}
+        </button>
+      </div>
+    ) },
+  ];
+
+  const summary = filter === 'false' ? `${count} open` : filter === 'true' ? `${count} handled` : `${count} from the website contact form, newest first`;
 
   return (
     <div className="space-y-4">
       <div>
         <h2 className="font-body font-black text-[22px] text-ink">Messages</h2>
         <p className="text-[13px] text-text-soft mt-0.5">
-          {count > 0 ? `${count} from the website contact form, newest first` : 'Website contact-form submissions'}
+          {count > 0 || filter ? summary : 'Website contact-form submissions'}
         </p>
       </div>
       <DataTable
-        columns={messageColumns}
+        columns={columns}
         data={messages}
         getRowKey={(m) => m.id}
         loading={loading}
         error={error}
         onRetry={refetch}
-        emptyTitle="No messages yet"
-        emptyDescription="Messages sent through the website's contact form will appear here."
+        toolbar={
+          <select
+            ref={filterRef}
+            aria-label="Show"
+            className={filterClass}
+            value={filter}
+            onChange={(e) => setFilter(e.target.value as HandledFilter)}
+          >
+            <option value="">All messages</option>
+            <option value="false">Open</option>
+            <option value="true">Handled</option>
+          </select>
+        }
+        emptyTitle={filter ? 'No messages match' : 'No messages yet'}
+        emptyDescription={filter ? 'Nothing here with this filter.' : "Messages sent through the website's contact form will appear here."}
+        emptyAction={filter ? (
+          <Button variant="secondary" size="sm" onClick={() => { setFilter(''); filterRef.current?.focus(); }}>Show all messages</Button>
+        ) : undefined}
         page={page}
         totalPages={totalPages}
         onPageChange={setPage}
         totalCount={count}
         pageSize={20}
       />
+
+      <ConfirmDialog
+        open={!!replyTo}
+        onClose={() => { if (!sending) setReplyTo(null); }} // in flight: a refused reply must land in an open dialog
+        onConfirm={sendReply}
+        loading={sending}
+        title={replyTo ? `Reply to ${replyTo.first_name} ${replyTo.last_name}` : ''}
+        description={replyTo ? `Sent by email to ${replyTo.email}. Their answer comes back to the team inbox.` : ''}
+        confirmLabel="Send reply"
+        confirmVariant="primary"
+        confirmDisabled={!body.trim()}
+      >
+        <div>
+          <label htmlFor="contact-reply-body" className="block text-xs font-medium text-text-soft mb-1">Your reply</label>
+          <textarea id="contact-reply-body" rows={5} maxLength={5000} value={body} onChange={(e) => setBody(e.target.value)} className={`${formInputClass} h-auto py-2`} />
+          {bodyError && <p role="alert" className="text-xs font-semibold text-danger mt-1">{bodyError}</p>}
+        </div>
+      </ConfirmDialog>
     </div>
   );
 }
@@ -1571,21 +1708,48 @@ export function SuperadminDashboard({ user, initialStats }: Props) {
   // client-side stats fetch instead of shimmering forever.
   const { data: fetchedStats } = useApi<SuperadminStats>(initialStats ? null : ENDPOINTS.SA_STATS);
   const stats = initialStats ?? fetchedStats;
+  // Not on a narrow screen: the small-screen gate promises such a device fetches nothing (FLAG-203).
+  const wide = useWideViewport() === 'wide';
+  // Group 4c: the Messages badge counts open (not handled) enquiries.
+  const unread = useApi<{ count: number }>(wide ? ENDPOINTS.SA_CONTACT_UNREAD : null);
+  // The bell: a new enquiry arrives as an in-app notice (backend #326).
+  // shortcut: loads once per visit, no polling (the live poll serves org staff only); poll when superadmin joins it.
+  const notifs = useApi<Paginated<StaffNotificationItem>>(wide ? ENDPOINTS.SA_NOTIFS : null);
+  const { toast } = useToast();
+  const navItems = useMemo(
+    () => NAV.map((item) => (item.id === 'messages' ? { ...item, badge: unread.data?.count ?? 0 } : item)),
+    [unread.data],
+  );
+  const notifList = notifs.data?.results ?? [];
+  const unreadNotifs = notifList.filter((n) => !n.is_read);
+
+  // shortcut: marks the loaded page only (20), one request each; add a read-all route if a superadmin ever has more.
+  async function markAllRead() {
+    try {
+      await Promise.all(unreadNotifs.map((n) => apiAction(ENDPOINTS.STAFF_NOTIF_READ(n.id), 'PATCH')));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not mark notifications read');
+    }
+    notifs.refetch();
+  }
 
   return (
     <DashboardShell
-      navItems={NAV}
+      navItems={navItems}
       activePage={page}
       onPageChange={setPage}
       user={user}
       pageTitle={PAGE_TITLES[page]}
+      notificationCount={unreadNotifs.length}
+      notifications={notifList.map((n) => ({ id: n.id, message: n.message, read: n.is_read, created_at: n.created_at }))}
+      onMarkAllRead={markAllRead}
       smallScreenGateFor="Super Admin"
     >
       {page === 'overview'      && <OverviewPage stats={stats} onNavigate={setPage} />}
       {page === 'organizations' && <OrgsPage onInviteAdmin={(org) => { setInviteOrg(org); setPage('users'); }} />}
       {page === 'users'         && <UsersPage currentUserId={user.id} inviteOrg={inviteOrg} onInviteOpened={clearInviteOrg} />}
       {page === 'audit'         && <AuditPage />}
-      {page === 'messages'      && <MessagesPage />}
+      {page === 'messages'      && <MessagesPage onChanged={unread.refetch} />}
     </DashboardShell>
   );
 }

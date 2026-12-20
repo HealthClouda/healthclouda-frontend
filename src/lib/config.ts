@@ -333,6 +333,10 @@ export const ENDPOINTS = {
   SA_ACCESS_LOGS: '/audit/access-logs/',
   SA_NOTIFS: '/auth/me/notifications/',
   SA_CONTACT_LIST: '/contact/contact-list/',
+  // Group 4c (backend #326): "unread" = not handled yet.
+  SA_CONTACT_UNREAD: '/contact/contact-list/unread-count/',
+  SA_CONTACT_HANDLED: (id: string) => `/contact/${id}/handled/`,
+  SA_CONTACT_REPLY: (id: string) => `/contact/${id}/reply/`,
   SA_ORG_CONTACTS: '/org/contacts/',
 } as const;
 

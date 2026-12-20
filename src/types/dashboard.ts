@@ -53,8 +53,19 @@ export interface SystemHealth {
   system?: { python_version: string; django_version: string };
 }
 
+// A superadmin's reply, sent by email from inside the app (backend #326).
+// email_sent_at stays null until the provider accepted it.
+export interface ContactReply {
+  id: string;
+  body: string;
+  sent_by_name: string | null;
+  created_at: string;
+  email_sent_at: string | null;
+}
+
 // GET /contact/contact-list/ (SUPERADMIN, paginated, newest first): a website
-// contact-form submission. created_at since backend #295.
+// contact-form submission. created_at since backend #295; handled state and
+// replies since backend #326 (group 4c). `?handled=true|false` filters.
 export interface ContactMessage {
   id: string;
   first_name: string;
@@ -62,6 +73,19 @@ export interface ContactMessage {
   email: string;
   phone_number: string;
   message: string;
+  created_at: string;
+  handled_at: string | null;
+  handled_by_name: string | null;
+  replies: ContactReply[];
+}
+
+// GET /auth/me/notifications/ (any staff role, paginated, newest first).
+export interface StaffNotificationItem {
+  id: string;
+  notification_type: string;
+  title: string;
+  message: string;
+  is_read: boolean;
   created_at: string;
 }
 

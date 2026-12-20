@@ -827,6 +827,118 @@ describe('Superadmin — Messages page (w2-b4)', () => {
   });
 });
 
+// Group 4c (backend #326): handled state, unread badge, in-app reply, and the bell.
+const openMessage = { ...contactMessage, handled_at: null, handled_by_name: null, replies: [] };
+const handledMessage = {
+  ...contactMessage, id: 'm-2', first_name: 'Bayo', last_name: 'Ade', email: 'bayo@example.com',
+  handled_at: '2026-10-21T10:00:00Z', handled_by_name: 'Zainab Bello',
+  replies: [{ id: 'r-1', body: 'Thanks Bayo, demo booked.', sent_by_name: 'Zainab Bello', created_at: '2026-10-21T10:00:00Z', email_sent_at: '2026-10-21T10:00:05Z' }],
+};
+
+describe('Superadmin — Messages: handled, unread badge and reply (group 4c)', () => {
+  function withInbox(opts: { unread?: number; notifs?: unknown[] } = {}) {
+    dataGetMock.mockImplementation(async (path: string) => {
+      if (path === '/contact/contact-list/unread-count/') return { count: opts.unread ?? 1 };
+      if (path.startsWith('/contact/contact-list/?handled=true')) return { count: 1, next: null, previous: null, results: [handledMessage] };
+      if (path.startsWith('/contact/contact-list/?handled=false')) return { count: 1, next: null, previous: null, results: [openMessage] };
+      if (path.startsWith('/contact/contact-list/')) return { count: 2, next: null, previous: null, results: [openMessage, handledMessage] };
+      if (path.startsWith('/auth/me/notifications/')) return { count: 0, next: null, previous: null, results: opts.notifs ?? [] };
+      return { count: 0, next: null, previous: null, results: [] };
+    });
+  }
+
+  it('the Messages tab carries the open count', async () => {
+    withInbox({ unread: 3 });
+    render(<SuperadminDashboard user={user} initialStats={stats} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Messages/ })).toHaveTextContent('3'));
+  });
+
+  it('shows Open and Handled (and by whom), and the reply that was sent', async () => {
+    withInbox();
+    await openPage('Messages', 'Amaka Eze');
+    const openRow = screen.getByText('Amaka Eze').closest('tr')!;
+    const doneRow = screen.getByText('Bayo Ade').closest('tr')!;
+    expect(within(openRow).getByText('Open')).toBeInTheDocument();
+    expect(within(doneRow).getByText('Handled')).toBeInTheDocument();
+    expect(within(doneRow).getByText('by Zainab Bello')).toBeInTheDocument();
+    expect(within(doneRow).getByText('Thanks Bayo, demo booked.')).toBeInTheDocument();
+    expect(within(doneRow).queryByText(/not sent yet/)).not.toBeInTheDocument();
+  });
+
+  it('a reply the provider has not accepted yet says so', async () => {
+    withInbox();
+    const base = dataGetMock.getMockImplementation()!;
+    dataGetMock.mockImplementation(async (path: string) => path === '/contact/contact-list/?page_size=20'
+      ? { count: 1, next: null, previous: null, results: [{ ...openMessage, replies: [{ ...handledMessage.replies[0], email_sent_at: null }] }] }
+      : base(path));
+    await openPage('Messages', 'Amaka Eze');
+    expect(screen.getByText(/Sending… \(not sent yet\)/)).toBeInTheDocument();
+  });
+
+  it('the filter asks the server for open or handled only', async () => {
+    withInbox();
+    await openPage('Messages', 'Amaka Eze');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Show' }), { target: { value: 'false' } });
+    await waitFor(() => expect(dataGetMock).toHaveBeenCalledWith(expect.stringContaining('/contact/contact-list/?handled=false')));
+    await waitFor(() => expect(screen.queryByText('Bayo Ade')).not.toBeInTheDocument());
+  });
+
+  it('Mark handled posts, Reopen deletes, and both refresh the badge', async () => {
+    withInbox();
+    await openPage('Messages', 'Amaka Eze');
+    const before = dataGetMock.mock.calls.filter(([p]) => p === '/contact/contact-list/unread-count/').length;
+
+    fireEvent.click(within(screen.getByText('Amaka Eze').closest('tr')!).getByRole('button', { name: 'Mark handled' }));
+    await waitFor(() => expect(dataActionMock).toHaveBeenCalledWith(`/contact/${openMessage.id}/handled/`, 'POST', undefined));
+    fireEvent.click(within(screen.getByText('Bayo Ade').closest('tr')!).getByRole('button', { name: 'Reopen' }));
+    await waitFor(() => expect(dataActionMock).toHaveBeenCalledWith('/contact/m-2/handled/', 'DELETE', undefined));
+
+    await waitFor(() => expect(
+      dataGetMock.mock.calls.filter(([p]) => p === '/contact/contact-list/unread-count/').length,
+    ).toBeGreaterThan(before));
+  });
+
+  it('Reply: says where it goes, needs text, and sends the trimmed text', async () => {
+    withInbox();
+    await openPage('Messages', 'Amaka Eze');
+    fireEvent.click(within(screen.getByText('Amaka Eze').closest('tr')!).getByRole('button', { name: 'Reply' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/amaka\.eze@example\.com/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/comes back to the team inbox/)).toBeInTheDocument();
+
+    const send = within(dialog).getByRole('button', { name: 'Send reply' });
+    fireEvent.change(within(dialog).getByLabelText('Your reply'), { target: { value: '   ' } });
+    expect(send).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText('Your reply'), { target: { value: '  Happy to help.  ' } });
+    fireEvent.click(send);
+    await waitFor(() => expect(dataActionMock).toHaveBeenCalledWith(
+      `/contact/${openMessage.id}/reply/`, 'POST', { body: 'Happy to help.' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('a refused reply keeps the dialog open with the text and the reason', async () => {
+    withInbox();
+    dataActionMock.mockRejectedValueOnce(new ClientApiError(400, { details: { body: ['Reply cannot be blank.'] } }, 'Bad request'));
+    await openPage('Messages', 'Amaka Eze');
+    fireEvent.click(within(screen.getByText('Amaka Eze').closest('tr')!).getByRole('button', { name: 'Reply' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Your reply'), { target: { value: 'Hello' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send reply' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Reply cannot be blank.');
+    expect(within(dialog).getByLabelText('Your reply')).toHaveValue('Hello');
+  });
+
+  it('the bell shows a new enquiry notice, and Mark all read marks it', async () => {
+    withInbox({ notifs: [{ id: 'n-1', notification_type: 'CONTACT_ENQUIRY', title: 'New website enquiry', message: 'Amaka Eze sent a message through the website contact form.', is_read: false, created_at: '2026-10-20T09:15:00Z' }] });
+    render(<SuperadminDashboard user={user} initialStats={stats} />);
+    const bell = await screen.findByRole('button', { name: '1 unread notifications' });
+    fireEvent.click(bell);
+    expect(screen.getByText('Amaka Eze sent a message through the website contact form.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark all read' }));
+    await waitFor(() => expect(dataActionMock).toHaveBeenCalledWith('/auth/me/notifications/n-1/read/', 'PATCH', undefined));
+  });
+});
+
 describe('Superadmin — Users page', () => {
   it('gives the users search box an accessible name', async () => {
     await openPage('Users', 'Chidi Okafor');
