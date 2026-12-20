@@ -928,6 +928,45 @@ describe('Superadmin — Messages: handled, unread badge and reply (group 4c)', 
     expect(within(dialog).getByLabelText('Your reply')).toHaveValue('Hello');
   });
 
+  // Review of #238: only a field error kept the dialog; a 429 (the reply route is
+  // throttled), a 5xx or a network error closed it and the typed reply was gone.
+  it('any failed send keeps the dialog open with the text, and says why', async () => {
+    withInbox();
+    dataActionMock.mockRejectedValueOnce(new ClientApiError(429, {}, 'Too many requests'));
+    await openPage('Messages', 'Amaka Eze');
+    fireEvent.click(within(screen.getByText('Amaka Eze').closest('tr')!).getByRole('button', { name: 'Reply' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Your reply'), { target: { value: 'A long careful reply' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send reply' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Too many requests');
+    expect(within(dialog).getByLabelText('Your reply')).toHaveValue('A long careful reply');
+  });
+
+  // Review of #238: under a filter, acting on the only row of a later page
+  // refetched that page after it ceased to exist (DRF 404 "Invalid page").
+  it('handling the last row on a later filtered page goes back a page instead of asking for an empty one', async () => {
+    withInbox();
+    const base = dataGetMock.getMockImplementation()!;
+    dataGetMock.mockImplementation(async (path: string) =>
+      path.startsWith('/contact/contact-list/?handled=false')
+        ? (path.includes('page=2')
+          ? { count: 21, next: null, previous: 'p1', results: [openMessage] }
+          : { count: 21, next: 'p2', previous: null, results: [{ ...openMessage, id: 'm-first', first_name: 'First', last_name: 'Page' }] })
+        : base(path));
+    await openPage('Messages', 'Amaka Eze');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Show' }), { target: { value: 'false' } });
+    await screen.findByText('First Page');
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByText('Amaka Eze');
+    const page2Calls = () => dataGetMock.mock.calls.filter(([p]) => String(p).includes('handled=false') && String(p).includes('page=2')).length;
+    const before = page2Calls();
+
+    fireEvent.click(within(screen.getByText('Amaka Eze').closest('tr')!).getByRole('button', { name: 'Mark handled' }));
+    await waitFor(() => expect(dataActionMock).toHaveBeenCalledWith(`/contact/${openMessage.id}/handled/`, 'POST', undefined));
+    await screen.findByText('First Page');
+    expect(page2Calls()).toBe(before);
+  });
+
   it('the bell shows a new enquiry notice, and Mark all read marks it', async () => {
     withInbox({ notifs: [{ id: 'n-1', notification_type: 'CONTACT_ENQUIRY', title: 'New website enquiry', message: 'Amaka Eze sent a message through the website contact form.', is_read: false, created_at: '2026-10-20T09:15:00Z' }] });
     render(<SuperadminDashboard user={user} initialStats={stats} />);

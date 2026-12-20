@@ -1345,8 +1345,11 @@ function MessagesPage({ onChanged }: { onChanged: () => void }) {
   const [bodyError, setBodyError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
-  function changed() {
-    refetch();
+  // `leavesView`: under a filter the row drops out. If it was the only row on a
+  // later page, that page no longer exists, so go back one (review of #238).
+  function changed(leavesView = false) {
+    if (leavesView && messages.length === 1 && page > 1) setPage(page - 1);
+    else refetch();
     onChanged();
   }
 
@@ -1355,7 +1358,7 @@ function MessagesPage({ onChanged }: { onChanged: () => void }) {
     try {
       await apiAction(ENDPOINTS.SA_CONTACT_HANDLED(m.id), m.handled_at ? 'DELETE' : 'POST');
       toast.success(m.handled_at ? 'Message reopened' : 'Marked as handled');
-      changed();
+      changed(filter !== '');
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Action failed');
     } finally {
@@ -1372,22 +1375,19 @@ function MessagesPage({ onChanged }: { onChanged: () => void }) {
   async function sendReply() {
     if (!replyTo) return;
     setSending(true);
-    let keepOpen = false;
+    setBodyError(null);
     try {
       await apiAction(ENDPOINTS.SA_CONTACT_REPLY(replyTo.id), 'POST', { body: body.trim() });
       toast.success(`Reply on its way to ${replyTo.email}`);
+      setReplyTo(null);
       changed();
     } catch (e) {
+      // Any failure keeps the dialog and the text (a 429, a 5xx, a dropped
+      // connection too): closing it threw a typed reply away (review of #238).
       const fieldError = (e as { data?: { details?: { body?: string[] } } }).data?.details?.body?.[0];
-      if (e instanceof ClientApiError && e.status === 400 && fieldError) {
-        setBodyError(fieldError);
-        keepOpen = true; // dialog stays open, text intact
-      } else {
-        toast.error(e instanceof Error ? e.message : 'Could not send the reply');
-      }
+      setBodyError(fieldError ?? (e instanceof Error ? e.message : 'Could not send the reply'));
     } finally {
       setSending(false);
-      if (!keepOpen) setReplyTo(null);
     }
   }
 
