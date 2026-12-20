@@ -52,6 +52,22 @@ describe('usePaginatedList when its page stops existing', () => {
     expect(result.current.error).toBeNull();
   });
 
+  // Review of #239: from page 3, the stale 404 was still in state on the render
+  // for page 2, so the list stepped a second time and landed on page 1.
+  it('from page 3 it lands on page 2, the real last page, not page 1', async () => {
+    rows = 41;
+    const { result } = renderHook(() => usePaginatedList<{ id: number }>('/things/?status=open'));
+    await waitFor(() => expect(result.current.count).toBe(41));
+    act(() => result.current.setPage(3));
+    await waitFor(() => expect(result.current.items).toHaveLength(1));
+
+    rows = 40;
+    act(() => { void result.current.refetch(); });
+
+    await waitFor(() => expect(result.current.items).toHaveLength(20));
+    expect(result.current.page).toBe(2);
+  });
+
   it('a 404 on the first page is still an error', async () => {
     dataGetMock.mockRejectedValue(new ClientApiError(404, {}, 'Not found.'));
     const { result } = renderHook(() => usePaginatedList('/missing/'));

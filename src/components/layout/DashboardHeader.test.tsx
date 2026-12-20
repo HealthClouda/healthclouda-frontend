@@ -41,8 +41,13 @@ describe('page heading on a phone (group 5)', () => {
   it('the title h1 is visually hidden below 640px, not removed', () => {
     render(<DashboardHeader user={user} pageTitle="My records" onMenuClick={vi.fn()} />);
     const h1 = screen.getByRole('heading', { level: 1, name: 'My records' });
-    expect(h1.className).toMatch(/(^|\s)sr-only(\s|$)/);
-    expect(h1.className).toMatch(/sm:not-sr-only/);
+    // Review of #239: `sm:not-sr-only` also sets white-space: normal (Tailwind 4)
+    // and beat whitespace-nowrap, so a desktop title could wrap. Hidden on
+    // phones only instead, so desktop keeps exactly its old classes.
+    expect(h1.className).toMatch(/(^|\s)max-sm:sr-only(\s|$)/);
+    expect(h1.className).not.toMatch(/not-sr-only/);
+    expect(h1.className).not.toMatch(/(^|\s)sr-only(\s|$)/);
+    expect(h1.className).toMatch(/(^|\s)whitespace-nowrap(\s|$)/);
     expect(h1.className).not.toMatch(/(^|\s)hidden(\s|$)/);
   });
 

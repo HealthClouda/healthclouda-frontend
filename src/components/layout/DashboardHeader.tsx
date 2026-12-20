@@ -92,7 +92,7 @@ export function DashboardHeader({
       ) : pageTitle && (
         // Visually hidden below 640px, not removed: the patient dashboard is a
         // phone screen and this is its only h1 (group 5).
-        <h1 className="text-[14.5px] font-bold text-ink whitespace-nowrap sr-only sm:not-sr-only">{pageTitle}</h1>
+        <h1 className="text-[14.5px] font-bold text-ink whitespace-nowrap max-sm:sr-only">{pageTitle}</h1>
       )}
       {user.organization_name && (
         <span className="hidden md:inline-flex items-center px-2.5 py-1 rounded-full bg-chip text-primary text-xs font-semibold truncate max-w-[220px]">

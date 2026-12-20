@@ -19,7 +19,10 @@ export function useApi<T>(path: string | null): ApiState<T> {
   const [error, setError] = useState<string | null>(null);
   // HTTP status of the failed load, if it had one: lets a pager tell a page
   // that no longer exists (404) from any other failure (group 5).
-  const [errorStatus, setErrorStatus] = useState<number | null>(null);
+  // Tied to the path that failed: after the path changes, an old status must not
+  // count for the new one before its fetch runs (review of #239).
+  const [failed, setFailed] = useState<{ path: string; status: number } | null>(null);
+  const errorStatus = failed && failed.path === path ? failed.status : null;
 
   // FLAG-073 (#188 review): counts the loads a person or the page asked for.
   // A load only lands if no newer one has started since, so a background
@@ -32,14 +35,14 @@ export function useApi<T>(path: string | null): ApiState<T> {
     if (!path) { setLoading(false); return; }
     setLoading(true);
     setError(null);
-    setErrorStatus(null);
+    setFailed(null);
     try {
       const fresh = await dataGet<T>(path);
       if (seq === foregroundSeq.current) setData(fresh);
     } catch (e) {
       if (seq === foregroundSeq.current) {
         setError(e instanceof Error ? e.message : 'Failed to load');
-        setErrorStatus(e instanceof ClientApiError ? e.status : null);
+        setFailed(e instanceof ClientApiError ? { path, status: e.status } : null);
       }
     } finally {
       if (seq === foregroundSeq.current) setLoading(false);
