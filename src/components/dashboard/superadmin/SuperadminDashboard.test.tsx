@@ -1899,14 +1899,14 @@ describe('Superadmin: organisation licences (backend #329)', () => {
     expect(within(dialog).getByLabelText('Number')).toHaveValue('MOH/2024/778');
   });
 
-  it('refuses a file over 10 MB without sending it', async () => {
+  it('refuses a 4.5 MB file with the 4 MB message, without sending it', async () => {
     withLicences([]);
     const dialog = await openUploadDialog();
     fireEvent.change(within(dialog).getByLabelText('Issuing body'), { target: { value: 'MOH' } });
     fireEvent.change(within(dialog).getByLabelText('Number'), { target: { value: '1' } });
-    fireEvent.change(within(dialog).getByLabelText('File'), { target: { files: [pdf('big.pdf', 10 * 1024 * 1024 + 1)] } });
+    fireEvent.change(within(dialog).getByLabelText('File'), { target: { files: [pdf('big.pdf', 4.5 * 1024 * 1024)] } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
-    expect(await within(dialog).findByText(/larger than 10 mb/i)).toBeInTheDocument();
+    expect(await within(dialog).findByText('That file is larger than 4 MB.')).toBeInTheDocument();
     expect(dataUploadMock).not.toHaveBeenCalled();
   });
 
@@ -1929,6 +1929,30 @@ describe('Superadmin: organisation licences (backend #329)', () => {
     fireEvent.click(await within(section()).findByRole('button', { name: /download/i }));
     await waitFor(() => expect(dataDownloadMock).toHaveBeenCalledWith('/superadmin/organizations/org-1/credentials/c-1/file/'));
     await waitFor(() => expect(create).toHaveBeenCalled());
+  });
+
+  it('Download keeps the blob URL alive past the click (Safari) and revokes it later', async () => {
+    withLicences([licence]);
+    dataDownloadMock.mockResolvedValue({ blob: new Blob(['%PDF']), filename: 'licence.pdf' });
+    const revoke = vi.fn();
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: revoke });
+    const attached: boolean[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      attached.push(document.body.contains(this));
+    });
+    await openOrgDetail();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fireEvent.click(await within(section()).findByRole('button', { name: /download/i }));
+      await waitFor(() => expect(click).toHaveBeenCalled());
+      expect(attached).toEqual([true]);
+      expect(revoke).not.toHaveBeenCalled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+      expect(revoke).toHaveBeenCalledWith('blob:x');
+    } finally {
+      vi.useRealTimers();
+      click.mockRestore();
+    }
   });
 
   it('Verify refused with 400 shows the server sentence and does not claim success', async () => {

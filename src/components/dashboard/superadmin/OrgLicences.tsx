@@ -19,7 +19,8 @@ const KIND_LABEL: Record<CredentialKind, string> = {
   MD_MBBS_CERTIFICATE: 'MD / MBBS certificate',
   OTHER: 'Other',
 };
-const MAX_BYTES = 10 * 1024 * 1024;
+// shortcut: 4 MB because uploads pass through a Vercel function (4.5 MB body limit); upgrade by uploading straight to storage if larger scans are needed.
+const MAX_BYTES = 4 * 1024 * 1024;
 const FIELDS = ['kind', 'issuing_body', 'number', 'expires_on', 'file'] as const;
 type Field = (typeof FIELDS)[number];
 type Errors = Partial<Record<Field | 'form', string>>;
@@ -65,7 +66,7 @@ function UploadDialog({ orgId, open, onClose, onDone }: { orgId: string; open: b
       if (!number.trim()) found.number = 'Enter the licence number.';
     }
     if (!file) found.file = 'Choose a file.';
-    else if (file.size > MAX_BYTES) found.file = 'That file is larger than 10 MB.';
+    else if (file.size > MAX_BYTES) found.file = 'That file is larger than 4 MB.';
     setErrors(found);
     if (Object.keys(found).length > 0 || !file) return;
 
@@ -93,7 +94,7 @@ function UploadDialog({ orgId, open, onClose, onDone }: { orgId: string; open: b
 
   return (
     <Modal open={open} onClose={onClose} title="Upload licence" size="lg"
-      description="PDF, PNG or JPEG, up to 10 MB.">
+      description="PDF, PNG or JPEG, up to 4 MB.">
       <form onSubmit={submit} noValidate>
         <Field id="licence-kind" label="Document type" error={errors.kind}>
           <select id="licence-kind" value={kind} onChange={(e) => setKind(e.target.value as CredentialKind)} className={formInputClass} {...inputProps('kind')}>
@@ -138,8 +139,11 @@ export function OrgLicences({ orgId }: { orgId: string }) {
       const a = document.createElement('a');
       a.href = url;
       a.download = filename ?? c.file_name ?? 'licence';
+      // Safari needs the anchor in the page, and the URL alive past the click.
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(url);
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Could not download the file');
     } finally {

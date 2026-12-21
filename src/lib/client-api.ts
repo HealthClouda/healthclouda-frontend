@@ -194,7 +194,13 @@ export async function dataAction<T = unknown>(
 export async function dataUpload<T = unknown>(path: string, form: FormData): Promise<T> {
   const res = await proxyFetch(`/api/action?path=${encodeURIComponent(path)}`, { method: 'POST', body: form });
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ClientApiError(res.status, data, errorMessage(res.status, data));
+  if (!res.ok) {
+    // The host's own refusals (413, 502...) are not JSON: say something readable.
+    const message = data ? errorMessage(res.status, data)
+      : res.status === 413 ? 'The file is too large to upload (4 MB maximum).'
+      : 'The upload did not go through. Please try again.';
+    throw new ClientApiError(res.status, data, message);
+  }
   return data as T;
 }
 

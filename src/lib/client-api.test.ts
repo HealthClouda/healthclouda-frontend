@@ -193,6 +193,20 @@ describe('client-api: files', () => {
     await expect(dataUpload('/x/', new FormData())).rejects.toMatchObject({ status: 400, data: { file: ['Too big.'] } });
   });
 
+  it('dataUpload turns a bodiless 413 into a readable sentence', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('Request Entity Too Large', { status: 413 })));
+    await expect(dataUpload('/x/', new FormData())).rejects.toMatchObject({
+      status: 413, message: 'The file is too large to upload (4 MB maximum).',
+    });
+  });
+
+  it('dataUpload words any other non-JSON failure plainly', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>Bad gateway</html>', { status: 502 })));
+    await expect(dataUpload('/x/', new FormData())).rejects.toMatchObject({
+      status: 502, message: 'The upload did not go through. Please try again.',
+    });
+  });
+
   it('dataDownload returns the bytes and the file name from the header', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('%PDF', {
       status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="licence.pdf"' },
