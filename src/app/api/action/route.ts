@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getAccessToken } from '@/lib/auth';
-import { API_BASE_URL } from '@/lib/config';
+import { backendUrl } from '@/lib/proxy-target';
 
 export async function POST(req: NextRequest) {
   const token = await getAccessToken();
@@ -11,8 +11,10 @@ export async function POST(req: NextRequest) {
   if (req.headers.get('content-type')?.startsWith('multipart/form-data')) {
     const path = req.nextUrl.searchParams.get('path');
     if (!path) return Response.json({ error: 'path required' }, { status: 400 });
+    const target = backendUrl(path);
+    if (!target) return Response.json({ error: 'invalid path' }, { status: 400 });
     try {
-      const res = await fetch(`${API_BASE_URL}${path}`, {
+      const res = await fetch(target, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: await req.formData(),
@@ -33,9 +35,11 @@ export async function POST(req: NextRequest) {
 
   const { method = 'POST', path, data } = body;
   if (!path) return Response.json({ error: 'path required' }, { status: 400 });
+  const target = backendUrl(path);
+  if (!target) return Response.json({ error: 'invalid path' }, { status: 400 });
 
   try {
-    const res = await fetch(`${API_BASE_URL}${path}`, {
+    const res = await fetch(target, {
       method,
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: data != null ? JSON.stringify(data) : undefined,

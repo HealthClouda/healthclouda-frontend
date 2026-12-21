@@ -108,4 +108,24 @@ describe('/api/action proxy', () => {
     expect(init.body).toBe(form);
     expect(init.headers).toEqual({ Authorization: 'Bearer test-token' });
   });
+
+  it('refuses a path that would change the target host, on the JSON branch', async () => {
+    const { POST } = await import('./route');
+    const res = await POST(request({ method: 'POST', path: '@evil.example/x', data: {} }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'invalid path' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses it on the multipart branch too', async () => {
+    const { POST } = await import('./route');
+    const req = {
+      headers: new Headers({ 'content-type': 'multipart/form-data; boundary=x' }),
+      nextUrl: new URL('http://localhost/api/action?path=%40evil.example%2Fx'),
+      formData: async () => new FormData(),
+    } as unknown as Parameters<typeof POST>[0];
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
