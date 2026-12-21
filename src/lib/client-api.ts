@@ -189,3 +189,22 @@ export async function dataAction<T = unknown>(
   if (!res.ok) throw new ClientApiError(res.status, data, errorMessage(res.status, data));
   return data as T;
 }
+
+/** Authenticated multipart POST (file upload). Do not set Content-Type: the browser adds the boundary. */
+export async function dataUpload<T = unknown>(path: string, form: FormData): Promise<T> {
+  const res = await proxyFetch(`/api/action?path=${encodeURIComponent(path)}`, { method: 'POST', body: form });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ClientApiError(res.status, data, errorMessage(res.status, data));
+  return data as T;
+}
+
+/** Authenticated GET of a file. Returns the bytes and the server's file name, if it sent one. */
+export async function dataDownload(path: string): Promise<{ blob: Blob; filename: string | null }> {
+  const res = await proxyFetch(`/api/data?path=${encodeURIComponent(path)}`);
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ClientApiError(res.status, data, errorMessage(res.status, data));
+  }
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get('content-disposition') ?? '');
+  return { blob: await res.blob(), filename: match ? decodeURIComponent(match[1]) : null };
+}

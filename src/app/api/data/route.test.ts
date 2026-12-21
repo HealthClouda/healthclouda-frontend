@@ -42,3 +42,20 @@ describe('GET /api/data — background marker', () => {
     expect(Object.keys(headers).sort()).toEqual(['Authorization', 'Content-Type']);
   });
 });
+
+describe('GET /api/data: files', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('streams a non-JSON body through with its type and file name', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('%PDF-1.4', {
+      status: 200,
+      headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="licence.pdf"' },
+    })));
+    const res = await GET(new NextRequest('http://localhost/api/data?path=/superadmin/organizations/o/credentials/c/file/'));
+    expect(res.headers.get('content-type')).toBe('application/pdf');
+    expect(res.headers.get('content-disposition')).toContain('licence.pdf');
+    expect(await res.text()).toBe('%PDF-1.4');
+  });
+});

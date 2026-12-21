@@ -15,6 +15,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { OrgLicences } from './OrgLicences';
 import { formInputClass, formFilterClass } from '@/components/ui/FormField';
 import { formatDate, formatDateTime, timeAgo, truncate, roleLabel, canonicalRole } from '@/lib/utils';
 import { ENDPOINTS } from '@/lib/config';
@@ -428,6 +429,9 @@ function OrgDetailView({
             ? <Button variant="dangerOutline" onClick={() => onAction(org, 'suspend')}>Suspend</Button>
             : <Button variant={org.is_verified ? 'primary' : 'secondary'} onClick={() => onAction(org, 'activate')}>Activate</Button>}
         </div>
+        {!org.is_verified && (
+          <p className="basis-full text-[12px] text-text-soft sm:text-right">Verifying needs a facility registration licence on file.</p>
+        )}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -502,6 +506,8 @@ function OrgDetailView({
           </DetailSection>
         </div>
       </div>
+
+      <OrgLicences orgId={org.id} />
 
       {/* A labelled region (as DetailSection was), without a second card around the table. */}
       <section aria-label="Staff">

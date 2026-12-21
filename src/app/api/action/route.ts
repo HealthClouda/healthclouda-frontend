@@ -6,6 +6,24 @@ export async function POST(req: NextRequest) {
   const token = await getAccessToken();
   if (!token) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
+  // File upload: the browser sends the form itself (path in the query string)
+  // and we pass it on without a Content-Type, so fetch sets the multipart boundary.
+  if (req.headers.get('content-type')?.startsWith('multipart/form-data')) {
+    const path = req.nextUrl.searchParams.get('path');
+    if (!path) return Response.json({ error: 'path required' }, { status: 400 });
+    try {
+      const res = await fetch(`${API_BASE_URL}${path}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: await req.formData(),
+        cache: 'no-store',
+      });
+      return Response.json(await res.json().catch(() => null), { status: res.status });
+    } catch {
+      return Response.json({ error: 'Upstream unreachable' }, { status: 502 });
+    }
+  }
+
   let body: { method?: string; path: string; data?: unknown };
   try {
     body = (await req.json()) as typeof body;

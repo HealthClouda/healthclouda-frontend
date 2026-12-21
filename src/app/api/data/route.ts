@@ -21,6 +21,16 @@ export async function GET(req: NextRequest) {
       headers,
       cache: 'no-store',
     });
+    // A file (licence download) streams through untouched, headers included.
+    const type = res.headers.get('content-type');
+    if (res.ok && type && !type.includes('json')) {
+      const out = new Headers();
+      for (const h of ['content-type', 'content-disposition']) {
+        const v = res.headers.get(h);
+        if (v) out.set(h, v);
+      }
+      return new Response(res.body, { status: res.status, headers: out });
+    }
     const data = await res.json().catch(() => null);
     return Response.json(data, { status: res.status });
   } catch {

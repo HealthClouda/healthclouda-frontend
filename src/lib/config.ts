@@ -321,6 +321,8 @@ export const ENDPOINTS = {
   SA_ORG_SUSPEND: (id: string) => `/superadmin/organizations/${id}/suspend/`,
   SA_ORG_ACTIVATE: (id: string) => `/superadmin/organizations/${id}/activate/`,
   SA_ORG_VERIFY: (id: string) => `/superadmin/organizations/${id}/verify/`,
+  SA_ORG_CREDENTIALS: (id: string) => `/superadmin/organizations/${id}/credentials/`,
+  SA_ORG_CREDENTIAL_FILE: (id: string, cid: string) => `/superadmin/organizations/${id}/credentials/${cid}/file/`,
   SA_USERS: '/auth/users/',
   SA_USER: (id: string) => `/auth/users/${id}/`,
   // Body {reason}, required (backend #325).

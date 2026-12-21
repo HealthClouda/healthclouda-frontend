@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { waitFor } from '@testing-library/react';
-import { dataGet } from './client-api';
+import { dataGet, dataUpload, dataDownload } from './client-api';
 
 /**
  * Regression guard for PR #49 (fix/auth-layer): "single-flight refresh".
@@ -169,5 +169,36 @@ describe('FLAG-611 — a mid-session forced password change goes to the change-p
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse({ error: 'Nope', code: 'FORBIDDEN' }, 403))));
     await expect(dataGet('/x/')).rejects.toThrow();
     expect(currentLocation.href).toBe('');
+  });
+});
+
+describe('client-api: files', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('dataUpload posts the FormData itself, with no JSON Content-Type', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ id: 'c-1' }, 201));
+    vi.stubGlobal('fetch', fetchMock);
+    const form = new FormData();
+    await dataUpload('/superadmin/organizations/o/credentials/', form);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/action?path=%2Fsuperadmin%2Forganizations%2Fo%2Fcredentials%2F');
+    expect(init.body).toBe(form);
+    expect(init.headers).toBeUndefined();
+  });
+
+  it('dataUpload throws the server field errors on a 400', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ file: ['Too big.'] }, 400)));
+    await expect(dataUpload('/x/', new FormData())).rejects.toMatchObject({ status: 400, data: { file: ['Too big.'] } });
+  });
+
+  it('dataDownload returns the bytes and the file name from the header', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('%PDF', {
+      status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="licence.pdf"' },
+    })));
+    const { blob, filename } = await dataDownload('/x/file/');
+    expect(filename).toBe('licence.pdf');
+    expect(await blob.text()).toBe('%PDF');
   });
 });
