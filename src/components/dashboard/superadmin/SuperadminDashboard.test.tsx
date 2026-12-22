@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within, cleanup, act } from '@testing-library/react';
 import { SuperadminDashboard } from './SuperadminDashboard';
 import type { User } from '@/types/auth';
-import { formatDateTime } from '@/lib/utils';
+import { formatDate, formatDateTime } from '@/lib/utils';
 
 /**
  * D1 Superadmin pages (sprint plan Thu 13 Aug row) — rebuilt onto the shared
@@ -20,6 +20,8 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/client-api', () => ({
   dataGet: vi.fn(),
   dataAction: vi.fn(),
+  dataUpload: vi.fn(),
+  dataDownload: vi.fn(),
   redirectToSignin: vi.fn(),
   ClientApiError: class ClientApiError extends Error {
     constructor(public status: number, public data: unknown, message: string) {
@@ -29,8 +31,10 @@ vi.mock('@/lib/client-api', () => ({
   },
 }));
 
-import { dataGet, dataAction, ClientApiError } from '@/lib/client-api';
+import { dataGet, dataAction, dataUpload, dataDownload, ClientApiError } from '@/lib/client-api';
 const dataGetMock = vi.mocked(dataGet);
+const dataUploadMock = vi.mocked(dataUpload);
+const dataDownloadMock = vi.mocked(dataDownload);
 const dataActionMock = vi.mocked(dataAction);
 
 const user = {
@@ -1800,5 +1804,217 @@ describe('w5-b6 group 4b — Invite User asks "who for" first', () => {
     fireEvent.click(within(panel).getByRole('radio', { name: 'Staff at an organisation' }));
     expect(within(panel).getByLabelText('Role')).toHaveValue('');
     expect(within(panel).queryByText(/Full platform access/)).toBeNull();
+  });
+});
+
+// Backend #329: facility licences. GET /superadmin/organizations/<id>/credentials/
+// answers a bare array (no pagination, no file URL, only has_file).
+describe('Superadmin: organisation licences (backend #329)', () => {
+  const licence = {
+    id: 'c-1', kind: 'FACILITY_REGISTRATION', issuing_body: 'State Ministry of Health', number: 'MOH/2024/778',
+    expires_on: '2027-03-31', has_file: true, file_name: 'licence.pdf', uploaded_by_name: 'Zainab Bello',
+    created_at: '2026-12-20T09:00:00Z', reviewed_by_name: null, reviewed_at: null, review_note: '',
+  };
+  const credPath = '/superadmin/organizations/org-1/credentials/';
+
+  function withLicences(list: unknown[]) {
+    const base = dataGetMock.getMockImplementation()!;
+    dataGetMock.mockImplementation(async (path: string) => (path === credPath ? list : base(path)));
+  }
+  const section = () => screen.getByRole('region', { name: 'Licences' });
+  async function openUploadDialog() {
+    await openOrgDetail();
+    fireEvent.click(await screen.findByRole('button', { name: 'Upload licence' }));
+    return screen.getByRole('dialog');
+  }
+  const pdf = (name = 'licence.pdf', size = 1024) => {
+    const f = new File(['x'], name, { type: 'application/pdf' });
+    Object.defineProperty(f, 'size', { value: size });
+    return f;
+  };
+  async function toasts() {
+    return (await import('@/store/toast')).useToastStore.getState().toasts.map((t) => t.message);
+  }
+
+  it('lists each licence: type, issuing body, number, expiry, uploader, review state', async () => {
+    withLicences([licence]);
+    await openOrgDetail();
+    const row = (await within(section()).findByText('MOH/2024/778')).closest('tr')!;
+    expect(row).toHaveTextContent('Facility registration');
+    expect(row).toHaveTextContent('State Ministry of Health');
+    expect(row).toHaveTextContent(formatDate('2027-03-31'));
+    expect(row).toHaveTextContent('Zainab Bello');
+    expect(row).toHaveTextContent('Not reviewed');
+    expect(within(row).getByRole('button', { name: /download/i })).toBeInTheDocument();
+  });
+
+  it('says so when there are none, and what Verify needs', async () => {
+    withLicences([]);
+    const base = dataGetMock.getMockImplementation()!;
+    dataGetMock.mockImplementation(async (path: string) =>
+      path === '/org/org-1/' ? { ...orgDetail, is_verified: false, verified_at: null } : base(path));
+    await openOrgDetail();
+    expect(await within(section()).findByText(/no licences on file/i)).toBeInTheDocument();
+    expect(screen.getByText(/verifying needs a facility registration licence on file/i)).toBeInTheDocument();
+  });
+
+  it('upload sends multipart with the typed fields, then closes, toasts and refreshes the list', async () => {
+    withLicences([]);
+    dataUploadMock.mockResolvedValue({});
+    const dialog = await openUploadDialog();
+    fireEvent.change(within(dialog).getByLabelText('Issuing body'), { target: { value: 'State Ministry of Health' } });
+    fireEvent.change(within(dialog).getByLabelText('Number'), { target: { value: 'MOH/2024/778' } });
+    fireEvent.change(within(dialog).getByLabelText(/expiry/i), { target: { value: '2027-03-31' } });
+    const file = pdf();
+    fireEvent.change(within(dialog).getByLabelText('File'), { target: { files: [file] } });
+    const callsBefore = dataGetMock.mock.calls.filter(([p]) => p === credPath).length;
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
+
+    await waitFor(() => expect(dataUploadMock).toHaveBeenCalledTimes(1));
+    const [path, form] = dataUploadMock.mock.calls[0];
+    expect(path).toBe(credPath);
+    expect(form).toBeInstanceOf(FormData);
+    expect(Object.fromEntries((form as FormData).entries())).toMatchObject({
+      kind: 'FACILITY_REGISTRATION', issuing_body: 'State Ministry of Health', number: 'MOH/2024/778',
+      expires_on: '2027-03-31', file,
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await toasts()).toContain('Licence uploaded');
+    await waitFor(() => expect(dataGetMock.mock.calls.filter(([p]) => p === credPath).length).toBeGreaterThan(callsBefore));
+  });
+
+  it('a server field error shows under its field and the form keeps what was typed', async () => {
+    withLicences([]);
+    // The real wire shape (captured from api-dev): field errors sit under `details`,
+    // and the flat `error` carries a "file: " prefix the user must not see.
+    const refusal = 'Upload a PDF, PNG or JPEG file.';
+    dataUploadMock.mockRejectedValue(new ClientApiError(
+      400, { error: `file: ${refusal}`, code: 'BAD_REQUEST', details: { file: [refusal] } }, `file: ${refusal}`));
+    const dialog = await openUploadDialog();
+    fireEvent.change(within(dialog).getByLabelText('Issuing body'), { target: { value: 'State Ministry of Health' } });
+    fireEvent.change(within(dialog).getByLabelText('Number'), { target: { value: 'MOH/2024/778' } });
+    fireEvent.change(within(dialog).getByLabelText('File'), { target: { files: [pdf()] } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
+
+    const msg = await within(dialog).findByText(refusal);
+    expect(within(dialog).getByLabelText('File')).toHaveAccessibleDescription(msg.textContent!);
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(within(dialog).getByLabelText('Issuing body')).toHaveValue('State Ministry of Health');
+    expect(within(dialog).getByLabelText('Number')).toHaveValue('MOH/2024/778');
+  });
+
+  it('an error goes away once its field is corrected; the others stay', async () => {
+    withLicences([]);
+    const dialog = await openUploadDialog();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
+    expect(await within(dialog).findByText('Enter the issuing body.')).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText('Issuing body'), { target: { value: 'MOH' } });
+    expect(within(dialog).queryByText('Enter the issuing body.')).toBeNull();
+    expect(within(dialog).getByText('Enter the licence number.')).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText('File'), { target: { files: [pdf()] } });
+    expect(within(dialog).queryByText('Choose a file.')).toBeNull();
+  });
+
+  it('a refused submit moves focus to the first field that needs fixing', async () => {
+    withLicences([]);
+    const dialog = await openUploadDialog();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
+    await waitFor(() => expect(within(dialog).getByLabelText('Issuing body')).toHaveFocus());
+  });
+
+  it('refuses a 4.5 MB file with the 4 MB message, without sending it', async () => {
+    withLicences([]);
+    const dialog = await openUploadDialog();
+    fireEvent.change(within(dialog).getByLabelText('Issuing body'), { target: { value: 'MOH' } });
+    fireEvent.change(within(dialog).getByLabelText('Number'), { target: { value: '1' } });
+    fireEvent.change(within(dialog).getByLabelText('File'), { target: { files: [pdf('big.pdf', 4.5 * 1024 * 1024)] } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
+    expect(await within(dialog).findByText('That file is larger than 4 MB.')).toBeInTheDocument();
+    expect(dataUploadMock).not.toHaveBeenCalled();
+  });
+
+  it('Facility registration needs an issuing body and a number before anything is sent', async () => {
+    withLicences([]);
+    const dialog = await openUploadDialog();
+    fireEvent.change(within(dialog).getByLabelText('File'), { target: { files: [pdf()] } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
+    expect(await within(dialog).findByText('Enter the issuing body.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Enter the licence number.')).toBeInTheDocument();
+    expect(dataUploadMock).not.toHaveBeenCalled();
+  });
+
+  it('Download fetches the file route with the session, not a bare link', async () => {
+    withLicences([licence]);
+    dataDownloadMock.mockResolvedValue({ blob: new Blob(['%PDF']), filename: 'licence.pdf' });
+    const create = vi.fn(() => 'blob:x');
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+    await openOrgDetail();
+    fireEvent.click(await within(section()).findByRole('button', { name: /download/i }));
+    await waitFor(() => expect(dataDownloadMock).toHaveBeenCalledWith('/superadmin/organizations/org-1/credentials/c-1/file/'));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+  });
+
+  it('Download keeps the blob URL alive past the click (Safari) and revokes it later', async () => {
+    withLicences([licence]);
+    dataDownloadMock.mockResolvedValue({ blob: new Blob(['%PDF']), filename: 'licence.pdf' });
+    const revoke = vi.fn();
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: revoke });
+    const attached: boolean[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      attached.push(document.body.contains(this));
+    });
+    await openOrgDetail();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fireEvent.click(await within(section()).findByRole('button', { name: /download/i }));
+      await waitFor(() => expect(click).toHaveBeenCalled());
+      expect(attached).toEqual([true]);
+      expect(revoke).not.toHaveBeenCalled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+      expect(revoke).toHaveBeenCalledWith('blob:x');
+    } finally {
+      vi.useRealTimers();
+      click.mockRestore();
+    }
+  });
+
+  it('after Verify the licence row is re-read, so Reviewed does not contradict the badge', async () => {
+    const base = dataGetMock.getMockImplementation()!;
+    let verified = false;
+    dataGetMock.mockImplementation(async (path: string) => {
+      if (path === credPath) return [verified ? { ...licence, reviewed_at: '2026-12-22T09:00:00Z', reviewed_by_name: 'Sade Admin' } : licence];
+      if (path === '/org/org-1/') return { ...orgDetail, is_verified: verified, verified_at: null };
+      return base(path);
+    });
+    dataActionMock.mockImplementation(async () => { verified = true; return {}; });
+    await openOrgDetail();
+    expect(await within(section()).findByText('Not reviewed')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Verify' }));
+    // section() inside waitFor: the re-read replaces the section, so an element held from before is stale.
+    await waitFor(() => expect(section()).toHaveTextContent('Reviewed by Sade Admin'));
+  });
+
+  it('the Verify question says a licence is needed and where to upload it', async () => {
+    const base = dataGetMock.getMockImplementation()!;
+    dataGetMock.mockImplementation(async (path: string) =>
+      path === '/org/org-1/' ? { ...orgDetail, is_verified: false, verified_at: null } : base(path));
+    await openOrgDetail();
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent(/facility registration licence.*Licences section of its page/i);
+  });
+
+  it('Verify refused with 400 shows the server sentence and does not claim success', async () => {
+    (await import('@/store/toast')).useToastStore.setState({ toasts: [] });
+    const base = dataGetMock.getMockImplementation()!;
+    dataGetMock.mockImplementation(async (path: string) =>
+      path === '/org/org-1/' ? { ...orgDetail, is_verified: false, verified_at: null } : base(path));
+    const sentence = 'Add a facility registration licence before verifying this organisation.';
+    dataActionMock.mockRejectedValue(new ClientApiError(400, { error: sentence, missing: ['FACILITY_REGISTRATION'] }, sentence));
+    await openOrgDetail();
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Verify' }));
+    await waitFor(async () => expect(await toasts()).toContain(sentence));
+    expect(await toasts()).not.toContain('Organisation verified successfully');
   });
 });

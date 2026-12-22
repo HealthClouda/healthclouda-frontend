@@ -15,6 +15,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { OrgLicences } from './OrgLicences';
 import { formInputClass, formFilterClass } from '@/components/ui/FormField';
 import { formatDate, formatDateTime, timeAgo, truncate, roleLabel, canonicalRole } from '@/lib/utils';
 import { ENDPOINTS } from '@/lib/config';
@@ -428,6 +429,9 @@ function OrgDetailView({
             ? <Button variant="dangerOutline" onClick={() => onAction(org, 'suspend')}>Suspend</Button>
             : <Button variant={org.is_verified ? 'primary' : 'secondary'} onClick={() => onAction(org, 'activate')}>Activate</Button>}
         </div>
+        {!org.is_verified && (
+          <p className="basis-full text-[12px] text-text-soft sm:text-right">Verifying needs a facility registration licence on file.</p>
+        )}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -502,6 +506,9 @@ function OrgDetailView({
           </DetailSection>
         </div>
       </div>
+
+      {/* Verifying marks the licence reviewed, so re-read it after any action here. */}
+      <OrgLicences key={staffVersion} orgId={org.id} />
 
       {/* A labelled region (as DetailSection was), without a second card around the table. */}
       <section aria-label="Staff">
@@ -830,7 +837,7 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
           ? `Are you sure you want to suspend "${confirm.org.name}"? Every staff member at this organisation will be deactivated and can't sign in until it is activated again.`
           : confirm?.action === 'activate'
             ? `The staff accounts at "${confirm.org.name}" will be switched back on and able to sign in. Anyone you suspended from the Users page stays suspended.`
-            : `Are you sure you want to ${confirm?.action} "${confirm?.org.name}"?`}
+            : `Are you sure you want to verify "${confirm?.org.name}"? It needs a facility registration licence that has not expired, uploaded in the Licences section of its page.`}
         confirmLabel={confirm?.action === 'suspend' ? 'Suspend' : confirm?.action === 'activate' ? 'Activate' : 'Verify'}
         confirmVariant={confirm?.action === 'suspend' ? 'danger' : 'primary'}
       />

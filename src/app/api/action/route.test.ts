@@ -21,7 +21,7 @@ vi.mock('@/lib/auth', () => ({ getAccessToken: vi.fn().mockResolvedValue('test-t
 vi.mock('@/lib/config', () => ({ API_BASE_URL: 'https://api.test' }));
 
 function request(body: unknown) {
-  return { json: async () => body } as unknown as Parameters<
+  return { json: async () => body, headers: new Headers() } as unknown as Parameters<
     typeof import('./route').POST
   >[0];
 }
@@ -87,5 +87,45 @@ describe('/api/action proxy', () => {
 
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ error: 'Upstream unreachable' });
+  });
+
+  it('forwards a multipart upload to the path in the query, with the token and no JSON Content-Type', async () => {
+    const { POST } = await import('./route');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: 'c-1' }), { status: 201, headers: { 'Content-Type': 'application/json' } }));
+    const form = new FormData();
+    form.append('number', 'MOH/1');
+    const req = {
+      headers: new Headers({ 'content-type': 'multipart/form-data; boundary=x' }),
+      nextUrl: new URL('http://localhost/api/action?path=/superadmin/organizations/o/credentials/'),
+      formData: async () => form,
+    } as unknown as Parameters<typeof POST>[0];
+
+    const res = await POST(req);
+
+    expect(res.status).toBe(201);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://api.test/superadmin/organizations/o/credentials/');
+    expect(init.body).toBe(form);
+    expect(init.headers).toEqual({ Authorization: 'Bearer test-token' });
+  });
+
+  it('refuses a path that would change the target host, on the JSON branch', async () => {
+    const { POST } = await import('./route');
+    const res = await POST(request({ method: 'POST', path: '@evil.example/x', data: {} }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'invalid path' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses it on the multipart branch too', async () => {
+    const { POST } = await import('./route');
+    const req = {
+      headers: new Headers({ 'content-type': 'multipart/form-data; boundary=x' }),
+      nextUrl: new URL('http://localhost/api/action?path=%40evil.example%2Fx'),
+      formData: async () => new FormData(),
+    } as unknown as Parameters<typeof POST>[0];
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

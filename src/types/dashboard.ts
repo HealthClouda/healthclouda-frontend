@@ -1421,3 +1421,23 @@ export interface AdmissionRequest {
   resulting_admission: string | null;
   created_at: string;
 }
+
+// GET /superadmin/organizations/<id>/credentials/ (backend #329): a bare array.
+// Never carries a file URL: the file is fetched through its own route.
+export type CredentialKind =
+  | 'FACILITY_REGISTRATION' | 'FACILITY_LICENCE' | 'HEAD_OF_FACILITY_LICENCE' | 'MD_MBBS_CERTIFICATE' | 'OTHER';
+
+export interface OrgCredential {
+  id: string;
+  kind: CredentialKind;
+  issuing_body: string;
+  number: string;
+  expires_on: string | null;
+  has_file: boolean;
+  file_name: string;
+  uploaded_by_name: string | null;
+  created_at: string;
+  reviewed_by_name: string | null;
+  reviewed_at: string | null;
+  review_note: string;
+}
