@@ -1885,18 +1885,41 @@ describe('Superadmin: organisation licences (backend #329)', () => {
 
   it('a server field error shows under its field and the form keeps what was typed', async () => {
     withLicences([]);
-    dataUploadMock.mockRejectedValue(new ClientApiError(400, { file: ['Only PDF, PNG or JPEG files are accepted.'] }, 'Request failed (HTTP 400)'));
+    // The real wire shape (captured from api-dev): field errors sit under `details`,
+    // and the flat `error` carries a "file: " prefix the user must not see.
+    const refusal = 'Upload a PDF, PNG or JPEG file.';
+    dataUploadMock.mockRejectedValue(new ClientApiError(
+      400, { error: `file: ${refusal}`, code: 'BAD_REQUEST', details: { file: [refusal] } }, `file: ${refusal}`));
     const dialog = await openUploadDialog();
     fireEvent.change(within(dialog).getByLabelText('Issuing body'), { target: { value: 'State Ministry of Health' } });
     fireEvent.change(within(dialog).getByLabelText('Number'), { target: { value: 'MOH/2024/778' } });
     fireEvent.change(within(dialog).getByLabelText('File'), { target: { files: [pdf()] } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
 
-    const msg = await within(dialog).findByText('Only PDF, PNG or JPEG files are accepted.');
+    const msg = await within(dialog).findByText(refusal);
     expect(within(dialog).getByLabelText('File')).toHaveAccessibleDescription(msg.textContent!);
     expect(screen.getByRole('dialog')).toBe(dialog);
     expect(within(dialog).getByLabelText('Issuing body')).toHaveValue('State Ministry of Health');
     expect(within(dialog).getByLabelText('Number')).toHaveValue('MOH/2024/778');
+  });
+
+  it('an error goes away once its field is corrected; the others stay', async () => {
+    withLicences([]);
+    const dialog = await openUploadDialog();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
+    expect(await within(dialog).findByText('Enter the issuing body.')).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText('Issuing body'), { target: { value: 'MOH' } });
+    expect(within(dialog).queryByText('Enter the issuing body.')).toBeNull();
+    expect(within(dialog).getByText('Enter the licence number.')).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText('File'), { target: { files: [pdf()] } });
+    expect(within(dialog).queryByText('Choose a file.')).toBeNull();
+  });
+
+  it('a refused submit moves focus to the first field that needs fixing', async () => {
+    withLicences([]);
+    const dialog = await openUploadDialog();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
+    await waitFor(() => expect(within(dialog).getByLabelText('Issuing body')).toHaveFocus());
   });
 
   it('refuses a 4.5 MB file with the 4 MB message, without sending it', async () => {
@@ -1955,7 +1978,34 @@ describe('Superadmin: organisation licences (backend #329)', () => {
     }
   });
 
+  it('after Verify the licence row is re-read, so Reviewed does not contradict the badge', async () => {
+    const base = dataGetMock.getMockImplementation()!;
+    let verified = false;
+    dataGetMock.mockImplementation(async (path: string) => {
+      if (path === credPath) return [verified ? { ...licence, reviewed_at: '2026-12-22T09:00:00Z', reviewed_by_name: 'Sade Admin' } : licence];
+      if (path === '/org/org-1/') return { ...orgDetail, is_verified: verified, verified_at: null };
+      return base(path);
+    });
+    dataActionMock.mockImplementation(async () => { verified = true; return {}; });
+    await openOrgDetail();
+    expect(await within(section()).findByText('Not reviewed')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Verify' }));
+    // section() inside waitFor: the re-read replaces the section, so an element held from before is stale.
+    await waitFor(() => expect(section()).toHaveTextContent('Reviewed by Sade Admin'));
+  });
+
+  it('the Verify question says a licence is needed and where to upload it', async () => {
+    const base = dataGetMock.getMockImplementation()!;
+    dataGetMock.mockImplementation(async (path: string) =>
+      path === '/org/org-1/' ? { ...orgDetail, is_verified: false, verified_at: null } : base(path));
+    await openOrgDetail();
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent(/facility registration licence.*Licences section of its page/i);
+  });
+
   it('Verify refused with 400 shows the server sentence and does not claim success', async () => {
+    (await import('@/store/toast')).useToastStore.setState({ toasts: [] });
     const base = dataGetMock.getMockImplementation()!;
     dataGetMock.mockImplementation(async (path: string) =>
       path === '/org/org-1/' ? { ...orgDetail, is_verified: false, verified_at: null } : base(path));

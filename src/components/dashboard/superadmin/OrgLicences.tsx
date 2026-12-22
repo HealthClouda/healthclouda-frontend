@@ -28,7 +28,7 @@ type Errors = Partial<Record<Field | 'form', string>>;
 /** DRF field errors → one sentence per field; anything else goes in `form`. */
 function serverErrors(e: unknown): Errors {
   if (!(e instanceof ClientApiError)) return { form: e instanceof Error ? e.message : 'Could not upload the licence' };
-  const data = (e.data ?? {}) as Record<string, unknown>;
+  const data = (e.data as { details?: Record<string, unknown> } | null)?.details ?? {};
   const out: Errors = {};
   for (const f of FIELDS) {
     const v = data[f];
@@ -58,6 +58,14 @@ function UploadDialog({ orgId, open, onClose, onDone }: { orgId: string; open: b
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
 
+  function showErrors(found: Errors) {
+    setErrors(found);
+    const first = FIELDS.find((f) => found[f]);
+    if (first) document.getElementById(`licence-${first}`)?.focus();
+  }
+  // A corrected field drops its own error; the rest wait for theirs.
+  const clear = (f: Field) => setErrors((prev) => ({ ...prev, [f]: undefined, form: undefined }));
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const found: Errors = {};
@@ -67,7 +75,7 @@ function UploadDialog({ orgId, open, onClose, onDone }: { orgId: string; open: b
     }
     if (!file) found.file = 'Choose a file.';
     else if (file.size > MAX_BYTES) found.file = 'That file is larger than 4 MB.';
-    setErrors(found);
+    showErrors(found);
     if (Object.keys(found).length > 0 || !file) return;
 
     const form = new FormData();
@@ -83,7 +91,7 @@ function UploadDialog({ orgId, open, onClose, onDone }: { orgId: string; open: b
       onDone();
       onClose();
     } catch (err) {
-      setErrors(serverErrors(err)); // the form stays as typed
+      showErrors(serverErrors(err)); // the form stays as typed
     } finally {
       setSaving(false);
     }
@@ -97,22 +105,22 @@ function UploadDialog({ orgId, open, onClose, onDone }: { orgId: string; open: b
       description="PDF, PNG or JPEG, up to 4 MB.">
       <form onSubmit={submit} noValidate>
         <Field id="licence-kind" label="Document type" error={errors.kind}>
-          <select id="licence-kind" value={kind} onChange={(e) => setKind(e.target.value as CredentialKind)} className={formInputClass} {...inputProps('kind')}>
+          <select id="licence-kind" value={kind} onChange={(e) => { setKind(e.target.value as CredentialKind); setErrors({}); }} className={formInputClass} {...inputProps('kind')}>
             {Object.entries(KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
         </Field>
         <Field id="licence-issuing_body" label="Issuing body" error={errors.issuing_body}>
-          <input id="licence-issuing_body" value={body} onChange={(e) => setBody(e.target.value)} className={formInputClass} {...inputProps('issuing_body')} />
+          <input id="licence-issuing_body" value={body} onChange={(e) => { setBody(e.target.value); clear('issuing_body'); }} className={formInputClass} {...inputProps('issuing_body')} />
         </Field>
         <Field id="licence-number" label="Number" error={errors.number}>
-          <input id="licence-number" value={number} onChange={(e) => setNumber(e.target.value)} className={formInputClass} {...inputProps('number')} />
+          <input id="licence-number" value={number} onChange={(e) => { setNumber(e.target.value); clear('number'); }} className={formInputClass} {...inputProps('number')} />
         </Field>
         <Field id="licence-expires_on" label="Expiry date (optional)" error={errors.expires_on}>
-          <input id="licence-expires_on" type="date" value={expires} onChange={(e) => setExpires(e.target.value)} className={formInputClass} {...inputProps('expires_on')} />
+          <input id="licence-expires_on" type="date" value={expires} onChange={(e) => { setExpires(e.target.value); clear('expires_on'); }} className={formInputClass} {...inputProps('expires_on')} />
         </Field>
         <Field id="licence-file" label="File" error={errors.file}>
-          <input id="licence-file" type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="block w-full text-[13px] text-ink" {...inputProps('file')} />
+          <input id="licence-file" type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => { setFile(e.target.files?.[0] ?? null); clear('file'); }}
+            className="block w-full text-[13px] text-ink file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-border file:bg-white file:px-3 file:py-2 file:text-[12.5px] file:font-semibold file:text-text-mid hover:file:border-primary hover:file:text-primary" {...inputProps('file')} />
         </Field>
         {errors.form && <p role="alert" className="mb-4 text-[12.5px] text-danger">{errors.form}</p>}
         <div className="flex gap-2.5 mt-5">
