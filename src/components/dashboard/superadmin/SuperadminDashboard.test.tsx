@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within, cleanup, act } from '@testing-library/react';
 import { SuperadminDashboard } from './SuperadminDashboard';
 import type { User } from '@/types/auth';
@@ -885,6 +885,55 @@ describe('Superadmin — Messages: handled, unread badge and reply (group 4c)', 
     fireEvent.change(screen.getByRole('combobox', { name: 'Show' }), { target: { value: 'false' } });
     await waitFor(() => expect(dataGetMock).toHaveBeenCalledWith(expect.stringContaining('/contact/contact-list/?handled=false')));
     await waitFor(() => expect(screen.queryByText('Bayo Ade')).not.toBeInTheDocument());
+  });
+
+  describe('refreshes by itself', () => {
+    const notice = { id: 'n-9', message: 'New enquiry from Chidi', notification_type: 'CONTACT_ENQUIRY', is_read: false, created_at: '2026-12-22T09:00:00Z' };
+    const late = { ...openMessage, id: 'm-9', first_name: 'Chidi', last_name: 'Obi' };
+    let arrived = false;
+    beforeEach(() => {
+      arrived = false;
+      withInbox();
+      const base = dataGetMock.getMockImplementation()!;
+      dataGetMock.mockImplementation(async (path: string) => {
+        if (arrived && path === '/contact/contact-list/unread-count/') return { count: 2 };
+        if (arrived && path.startsWith('/auth/me/notifications/')) return { count: 1, next: null, previous: null, results: [notice] };
+        if (arrived && path.startsWith('/contact/contact-list/')) return { count: 3, next: null, previous: null, results: [late, openMessage, handledMessage] };
+        return base(path);
+      });
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+    afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+    const badge = () => screen.getByRole('button', { name: /Messages/ });
+    const pass30s = () => act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+
+    it('a new enquiry reaches the badge, the bell and the open list without a reload', async () => {
+      await openPage('Messages', 'Amaka Eze');
+      await waitFor(() => expect(badge()).toHaveTextContent('1'));
+      arrived = true;
+      dataGetMock.mockClear();
+      await pass30s();
+      await waitFor(() => expect(badge()).toHaveTextContent('2'));
+      expect(await screen.findByText('Chidi Obi')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /notifications/i }));
+      expect(await screen.findByText('New enquiry from Chidi')).toBeInTheDocument();
+      // A timer must never count as the person being active, or an abandoned screen stays signed in.
+      expect(dataGetMock.mock.calls.length).toBeGreaterThan(0);
+      for (const [, opts] of dataGetMock.mock.calls) expect(opts).toEqual({ background: true });
+    });
+
+    it('asks nothing while the tab is hidden, and catches up when it is shown', async () => {
+      render(<SuperadminDashboard user={user} initialStats={stats} />);
+      await waitFor(() => expect(badge()).toHaveTextContent('1'));
+      const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      arrived = true;
+      dataGetMock.mockClear();
+      await pass30s();
+      expect(dataGetMock).not.toHaveBeenCalled();
+      visible.mockReturnValue('visible');
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      await waitFor(() => expect(badge()).toHaveTextContent('2'));
+    });
   });
 
   it('Mark handled posts, Reopen deletes, and both refresh the badge', async () => {

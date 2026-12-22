@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { dataGet, dataAction, ClientApiError } from '@/lib/client-api';
-import { useLiveTick } from './use-live-updates';
+import { LIVE_POLL_MS, useLiveTick } from './use-live-updates';
 import type { Paginated } from '@/types/dashboard';
 
 export interface ApiState<T> {
@@ -13,7 +13,27 @@ export interface ApiState<T> {
   refetch: () => void;
 }
 
-export function useApi<T>(path: string | null): ApiState<T> {
+/**
+ * Goes up every 30s while the tab is visible, and at once when it is shown again.
+ * For pages the staff live poll does not serve (superadmin has no organisation).
+ */
+function usePollTick(enabled: boolean): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    const bump = () => { if (document.visibilityState === 'visible') setTick((n) => n + 1); };
+    const timer = setInterval(bump, LIVE_POLL_MS);
+    document.addEventListener('visibilitychange', bump);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', bump);
+    };
+  }, [enabled]);
+  return tick;
+}
+
+/** `poll`: also refetch every 30s, in the background, with no live poll behind it. */
+export function useApi<T>(path: string | null, { poll = false }: { poll?: boolean } = {}): ApiState<T> {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(!!path);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +76,7 @@ export function useApi<T>(path: string | null): ApiState<T> {
   // flashing a skeleton every 30s), and a failure keeps what is already shown
   // rather than replacing it with an error nobody asked for. Marked background
   // so it never counts as the person being active.
-  const tick = useLiveTick();
+  const tick = useLiveTick() + usePollTick(poll && !!path);
   const lastTick = useRef(tick);
   useEffect(() => {
     if (tick === lastTick.current) return;
