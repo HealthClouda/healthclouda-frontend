@@ -8,6 +8,7 @@ import { StatCard } from '@/components/dashboard/StatCard';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { SlidePanel } from '@/components/ui/SlidePanel';
 import { useApi, apiAction, usePaginatedList, type ApiState } from '@/hooks/use-api';
+import { LiveUpdatesContext } from '@/hooks/use-live-updates';
 import { dataGet, ClientApiError } from '@/lib/client-api';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { useToast } from '@/store/toast';
@@ -1728,10 +1729,14 @@ export function SuperadminDashboard({ user, initialStats }: Props) {
   // Not on a narrow screen: the small-screen gate promises such a device fetches nothing (FLAG-203).
   const wide = useWideViewport() === 'wide';
   // Group 4c: the Messages badge counts open (not handled) enquiries.
-  const unread = useApi<{ count: number }>(wide ? ENDPOINTS.SA_CONTACT_UNREAD : null);
+  const unread = useApi<{ count: number; changed_at?: string | null }>(wide ? ENDPOINTS.SA_CONTACT_UNREAD : null, { poll: true });
+  // Moves on any new, handled or answered enquiry; `count` alone misses one in, one out.
+  const enquiriesChanged = Date.parse(unread.data?.changed_at ?? '') || (unread.data?.count ?? 0);
+  const unreadNotices = useApi<{ count: number }>(wide ? ENDPOINTS.STAFF_UNREAD : null, { poll: true });
   // The bell: a new enquiry arrives as an in-app notice (backend #326).
-  // shortcut: loads once per visit, no polling (the live poll serves org staff only); poll when superadmin joins it.
-  const notifs = useApi<Paginated<StaffNotificationItem>>(wide ? ENDPOINTS.SA_NOTIFS : null);
+  const notifs = useApi<Paginated<StaffNotificationItem>>(wide ? ENDPOINTS.SA_NOTIFS : null, {
+    signal: enquiriesChanged + (unreadNotices.data?.count ?? 0),
+  });
   const { toast } = useToast();
   const navItems = useMemo(
     () => NAV.map((item) => (item.id === 'messages' ? { ...item, badge: unread.data?.count ?? 0 } : item)),
@@ -1781,7 +1786,12 @@ export function SuperadminDashboard({ user, initialStats }: Props) {
       {page === 'organizations' && <OrgsPage onInviteAdmin={(org) => { setInviteOrg(org); setPage('users'); }} />}
       {page === 'users'         && <UsersPage currentUserId={user.id} inviteOrg={inviteOrg} onInviteOpened={clearInviteOrg} />}
       {page === 'audit'         && <AuditPage />}
-      {page === 'messages'      && <MessagesPage onChanged={unread.refetch} />}
+      {page === 'messages'      && (
+        // The open list refetches quietly when any enquiry changes.
+        <LiveUpdatesContext.Provider value={{ tick: enquiriesChanged, counts: {}, unreadNotifications: 0 }}>
+          <MessagesPage onChanged={unread.refetch} />
+        </LiveUpdatesContext.Provider>
+      )}
     </DashboardShell>
   );
 }

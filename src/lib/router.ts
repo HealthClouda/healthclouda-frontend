@@ -40,6 +40,12 @@ export function signinPath(orgSlug?: string, role?: Role): string {
   return '/signin';
 }
 
+/** The sign-in page of the portal a dashboard URL belongs to. */
+export function signinPathFor(pathname: string): string {
+  const superadmin = pathname.split('/')[1] === 'superadmin';
+  return signinPath(getOrgSlugFromPathname(pathname) ?? undefined, superadmin ? ROLES.SUPERADMIN : undefined);
+}
+
 export function isReservedPath(segment: string): boolean {
   return RESERVED_PATHS.has(segment.toLowerCase());
 }

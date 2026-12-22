@@ -127,6 +127,18 @@ describe('client-api — session-expiry codes never trigger a refresh', () => {
     expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('/api/auth/refresh'))).toBe(false);
   });
 
+  // `/signin` is the patients' portal: it refuses a superadmin's correct password.
+  it.each([
+    ['an idle session', { error: 'expired', code: 'SESSION_IDLE_EXPIRED' }, '/superadmin/signin?reason=idle'],
+    ['a refresh that fails with no reason', { detail: 'expired' }, '/superadmin/signin'],
+  ])('sends a superadmin to their own sign-in page: %s', async (_name, body, target) => {
+    stubLocation('/superadmin');
+    vi.stubGlobal('fetch', vi.fn((input: string) => Promise.resolve(
+      input.includes('/api/auth/logout') ? jsonResponse({ success: true }, 200) : jsonResponse(body, 401))));
+    await expect(dataGet('/a/')).rejects.toThrow();
+    await waitFor(() => expect(currentLocation.href).toBe(target));
+  });
+
   it('SESSION_MAX_AGE_EXPIRED returned BY THE REFRESH CALL: no retry, ends the session with the 12h-cap reason', async () => {
     let dataAttempts = 0;
     const fetchMock = vi.fn((input: string) => {
