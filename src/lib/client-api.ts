@@ -17,7 +17,7 @@
  */
 
 import { BACKGROUND_HEADER } from './config';
-import { changePasswordPath, getOrgSlugFromPathname } from './router';
+import { changePasswordPath, signinPathFor } from './router';
 import { sessionExpiryCodeFrom, SESSION_EXPIRY_REASON, type SessionExpiryCode } from './session-expiry-code';
 
 // ── Background requests (FLAG-073) ─────────────────────────────
@@ -65,8 +65,7 @@ export function refreshSession(opts?: { background?: boolean }): Promise<Refresh
 let endingSessionInFlight: Promise<void> | null = null;
 
 export function redirectToSignin(): void {
-  const slug = getOrgSlugFromPathname(window.location.pathname);
-  window.location.href = slug ? `/${slug}/signin` : '/signin';
+  window.location.href = signinPathFor(window.location.pathname);
 }
 
 /**
@@ -85,9 +84,7 @@ export async function endSessionAndRedirect(code: SessionExpiryCode): Promise<vo
   // navigation (a test file, or a client-side route change).
   endingSessionInFlight ??= (async () => {
     await fetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
-    const slug = getOrgSlugFromPathname(window.location.pathname);
-    const base = slug ? `/${slug}/signin` : '/signin';
-    window.location.href = `${base}?reason=${SESSION_EXPIRY_REASON[code]}`;
+    window.location.href = `${signinPathFor(window.location.pathname)}?reason=${SESSION_EXPIRY_REASON[code]}`;
   })().finally(() => {
     endingSessionInFlight = null;
   });

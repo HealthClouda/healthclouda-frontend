@@ -32,8 +32,16 @@ function usePollTick(enabled: boolean): number {
   return tick;
 }
 
-/** `poll`: also refetch every 30s, in the background, with no live poll behind it. */
-export function useApi<T>(path: string | null, { poll = false }: { poll?: boolean } = {}): ApiState<T> {
+/**
+ * `poll`: also refetch every 30s, in the background, with no live poll behind it.
+ * Only for count endpoints the backend audits as background: a polled list would
+ * fill the audit log with reads nobody made.
+ * `signal`: refetch in the background whenever this number changes.
+ */
+export function useApi<T>(
+  path: string | null,
+  { poll = false, signal = 0 }: { poll?: boolean; signal?: number } = {},
+): ApiState<T> {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(!!path);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +84,7 @@ export function useApi<T>(path: string | null, { poll = false }: { poll?: boolea
   // flashing a skeleton every 30s), and a failure keeps what is already shown
   // rather than replacing it with an error nobody asked for. Marked background
   // so it never counts as the person being active.
-  const tick = useLiveTick() + usePollTick(poll && !!path);
+  const tick = useLiveTick() + usePollTick(poll && !!path) + signal;
   const lastTick = useRef(tick);
   useEffect(() => {
     if (tick === lastTick.current) return;

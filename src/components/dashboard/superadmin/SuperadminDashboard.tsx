@@ -1729,9 +1729,14 @@ export function SuperadminDashboard({ user, initialStats }: Props) {
   // Not on a narrow screen: the small-screen gate promises such a device fetches nothing (FLAG-203).
   const wide = useWideViewport() === 'wide';
   // Group 4c: the Messages badge counts open (not handled) enquiries.
-  const unread = useApi<{ count: number }>(wide ? ENDPOINTS.SA_CONTACT_UNREAD : null, { poll: true });
+  const unread = useApi<{ count: number; changed_at?: string | null }>(wide ? ENDPOINTS.SA_CONTACT_UNREAD : null, { poll: true });
+  // Moves on any new, handled or answered enquiry; `count` alone misses one in, one out.
+  const enquiriesChanged = Date.parse(unread.data?.changed_at ?? '') || (unread.data?.count ?? 0);
+  const unreadNotices = useApi<{ count: number }>(wide ? ENDPOINTS.STAFF_UNREAD : null, { poll: true });
   // The bell: a new enquiry arrives as an in-app notice (backend #326).
-  const notifs = useApi<Paginated<StaffNotificationItem>>(wide ? ENDPOINTS.SA_NOTIFS : null, { poll: true });
+  const notifs = useApi<Paginated<StaffNotificationItem>>(wide ? ENDPOINTS.SA_NOTIFS : null, {
+    signal: enquiriesChanged + (unreadNotices.data?.count ?? 0),
+  });
   const { toast } = useToast();
   const navItems = useMemo(
     () => NAV.map((item) => (item.id === 'messages' ? { ...item, badge: unread.data?.count ?? 0 } : item)),
@@ -1782,8 +1787,8 @@ export function SuperadminDashboard({ user, initialStats }: Props) {
       {page === 'users'         && <UsersPage currentUserId={user.id} inviteOrg={inviteOrg} onInviteOpened={clearInviteOrg} />}
       {page === 'audit'         && <AuditPage />}
       {page === 'messages'      && (
-        // The open list follows the badge: when the count moves, it refetches quietly.
-        <LiveUpdatesContext.Provider value={{ tick: unread.data?.count ?? 0, counts: {}, unreadNotifications: 0 }}>
+        // The open list refetches quietly when any enquiry changes.
+        <LiveUpdatesContext.Provider value={{ tick: enquiriesChanged, counts: {}, unreadNotifications: 0 }}>
           <MessagesPage onChanged={unread.refetch} />
         </LiveUpdatesContext.Provider>
       )}
