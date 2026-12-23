@@ -1767,15 +1767,15 @@ describe('w5-b6 group 4a — confirm dialogs say what really happens', () => {
     expect(dialog).toHaveTextContent('Their records are kept');
   });
 
-  it('Activate organisation: staff come back on, but a user suspended on their own stays suspended', async () => {
+  it('Activate organisation: staff come back on, but anyone switched off individually stays off', async () => {
     const suspendedOrg = { ...activeOrg, is_active: false };
     dataGetMock.mockImplementation(async (path: string) =>
       path.startsWith('/org/') ? { ...orgsEnvelope, results: [suspendedOrg] } : { count: 0, next: null, previous: null, results: [] });
     await openPage('Organisations', 'Demo Clinic');
     fireEvent.click(screen.getByRole('button', { name: 'Activate' }));
     const dialog = await screen.findByRole('dialog', { name: 'Activate Organisation' });
-    expect(dialog).toHaveTextContent('The staff accounts at "Demo Clinic" will be switched back on and able to sign in.');
-    expect(dialog).toHaveTextContent('Anyone you suspended from the Users page stays suspended.');
+    expect(dialog).toHaveTextContent('The staff accounts switched off when "Demo Clinic" was suspended will be switched back on and able to sign in.');
+    expect(dialog).toHaveTextContent('Anyone switched off individually, by you or by the organisation, stays off.');
   });
 });
 
@@ -1926,6 +1926,21 @@ describe('Superadmin: organisation licences (backend #329)', () => {
     expect(row).toHaveTextContent('Zainab Bello');
     expect(row).toHaveTextContent('Not reviewed');
     expect(within(row).getByRole('button', { name: /download/i })).toBeInTheDocument();
+  });
+
+  it('marks an expired licence; one that ends today, or has no expiry date, is not marked', async () => {
+    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    withLicences([
+      { ...licence, id: 'c-old', number: 'OLD', expires_on: day(-1) },
+      { ...licence, id: 'c-today', number: 'TODAY', expires_on: day(0) },
+      { ...licence, id: 'c-none', number: 'NONE', expires_on: null },
+    ]);
+    await openOrgDetail();
+    const row = async (n: string) => (await within(section()).findByText(n)).closest('tr')!;
+    expect(within(await row('OLD')).getByText('Expired')).toBeInTheDocument();
+    expect(await row('OLD')).toHaveTextContent(formatDate(day(-1))); // the date stays
+    expect(within(await row('TODAY')).queryByText('Expired')).toBeNull();
+    expect(within(await row('NONE')).queryByText('Expired')).toBeNull();
   });
 
   it('says so when there are none, and what Verify needs', async () => {

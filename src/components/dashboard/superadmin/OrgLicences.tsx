@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
+import { StatusBadge } from '@/components/ui/StatusBadge';
 import { formInputClass } from '@/components/ui/FormField';
 import { useApi } from '@/hooks/use-api';
 import { dataUpload, dataDownload, ClientApiError } from '@/lib/client-api';
@@ -132,6 +133,9 @@ function UploadDialog({ orgId, open, onClose, onDone }: { orgId: string; open: b
   );
 }
 
+/** The last day still counts. UTC, because the backend judges expiry in UTC. */
+const isExpired = (day: string | null) => !!day && day < new Date().toISOString().slice(0, 10);
+
 /** Facility licences on file for one organisation (backend #329). */
 export function OrgLicences({ orgId }: { orgId: string }) {
   const { toast } = useToast();
@@ -163,7 +167,12 @@ export function OrgLicences({ orgId }: { orgId: string }) {
     { key: 'kind', header: 'Document', render: (c) => <span className="text-[13px] font-semibold text-ink">{KIND_LABEL[c.kind] ?? c.kind}</span> },
     { key: 'body', header: 'Issuing body', render: (c) => c.issuing_body || '–' },
     { key: 'number', header: 'Number', render: (c) => <span className="font-mono text-[12px]">{c.number || '–'}</span> },
-    { key: 'expires', header: 'Expires', className: 'whitespace-nowrap', render: (c) => (c.expires_on ? formatDate(c.expires_on) : '–') },
+    { key: 'expires', header: 'Expires', className: 'whitespace-nowrap', render: (c) => (c.expires_on ? (
+      <span className="inline-flex items-center gap-2">
+        {formatDate(c.expires_on)}
+        {isExpired(c.expires_on) && <StatusBadge status="EXPIRED" />}
+      </span>
+    ) : '–') },
     { key: 'uploaded', header: 'Uploaded', render: (c) => (
       <div>
         <div className="text-[13px]">{c.uploaded_by_name ?? '–'}</div>
