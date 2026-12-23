@@ -837,7 +837,7 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
         description={confirm?.action === 'suspend'
           ? `Are you sure you want to suspend "${confirm.org.name}"? Every staff member at this organisation will be deactivated and can't sign in until it is activated again.`
           : confirm?.action === 'activate'
-            ? `The staff accounts at "${confirm.org.name}" will be switched back on and able to sign in. Anyone you suspended from the Users page stays suspended.`
+            ? `The staff accounts switched off when "${confirm.org.name}" was suspended will be switched back on and able to sign in. Anyone switched off individually, by you or by the organisation, stays off.`
             : `Are you sure you want to verify "${confirm?.org.name}"? It needs a facility registration licence that has not expired, uploaded in the Licences section of its page.`}
         confirmLabel={confirm?.action === 'suspend' ? 'Suspend' : confirm?.action === 'activate' ? 'Activate' : 'Verify'}
         confirmVariant={confirm?.action === 'suspend' ? 'danger' : 'primary'}

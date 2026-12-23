@@ -345,8 +345,8 @@ in the repo and it has one root cause, so it is one item repeated seven times.
 ## 🟢 Tier 4 — Accessibility, before it is a retrofit (T8)
 
 `FLAG-011` dashboard tokens fail WCAG AA · `FLAG-014` brand blue fails AA behind white text ·
-`FLAG-015` table row-action buttons fail AA · `FLAG-201` `Modal` focus handling is nominal, not a
-real trap · `FLAG-202` entrance animations have no `prefers-reduced-motion` guard · `FLAG-204`
+`FLAG-015` table row-action buttons fail AA · ~~`FLAG-201`~~ `Modal` focus (done 2026-12-20, #239) ·
+`FLAG-202` entrance animations have no `prefers-reduced-motion` guard · `FLAG-204`
 persistent toasts have no cap, dedupe or dismiss-all.
 
 **Why not Tier 5:** contrast and focus traps are not cosmetic in a system nurses use on a ward at

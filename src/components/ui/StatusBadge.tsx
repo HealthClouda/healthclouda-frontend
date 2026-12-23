@@ -34,6 +34,7 @@ const COLORS: Record<string, BadgeColor> = {
   DENIED:       { bg: 'bg-danger-bg', text: 'text-danger' },
   REVOKED:      { bg: 'bg-danger-bg', text: 'text-danger' },
   INACTIVE:     { bg: 'bg-danger-bg', text: 'text-danger' },
+  EXPIRED:      { bg: 'bg-danger-bg', text: 'text-danger' },
 
   // Neutral — closed / off
   CLOSED:       { bg: 'bg-row-hairline', text: 'text-text-mid' },
