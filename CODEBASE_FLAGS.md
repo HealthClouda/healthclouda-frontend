@@ -1132,8 +1132,8 @@ permanent toasts off the top of a fixed-position container with no way to clear 
 summary), deduplicates an identical consecutive message, or a "Clear all" affordance exists —
 whichever fits the actual DASH-2…6 usage once it's written, rather than guessed now.
 
-**Partly done:** an identical message replaces itself (#225), and errors clear when the person opens
-another dialog or goes to another page (2026-12-23). Still open: no cap and no "Clear all".
+**Partly done:** an identical message replaces itself (#225), and errors older than 3 seconds clear when
+the person opens another dialog or panel, or goes to another page (2026-12-23). Still open: no cap and no "Clear all".
 
 ---
 

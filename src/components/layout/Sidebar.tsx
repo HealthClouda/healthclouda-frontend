@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { SlidePanel } from '@/components/ui/SlidePanel';
 import { ChangePasswordForm, passwordChangedMessage } from '@/components/account/ChangePasswordForm';
-import { useToast } from '@/store/toast';
+import { clearAllToasts, useToast } from '@/store/toast';
 import { Avatar } from '@/components/ui/Avatar';
 import { signinPath } from '@/lib/router';
 import { DASHBOARD_MIN_WIDTH } from '@/hooks/use-wide-viewport';
@@ -134,6 +134,7 @@ export function Sidebar({ navItems, activePage, onPageChange, user, isOpen, onCl
       toast.error('Could not sign you out. Please try again.');
       return;
     }
+    clearAllToasts();
     // Staff should land back on their org portal, not the patient portal
     router.push(signinPath(user.organization_slug, user.role));
     router.refresh();

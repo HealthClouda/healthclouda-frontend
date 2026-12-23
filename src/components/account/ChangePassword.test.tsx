@@ -211,6 +211,21 @@ describe('w5-b6 group 4a — Change password: show/hide and Cancel', () => {
 });
 
 describe('w5-b6 group 4a — Sign out shows it is working', () => {
+  it('takes every message off the screen', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null)));
+    try {
+      render(<Sidebar navItems={[]} activePage="" onPageChange={vi.fn()} user={user} isOpen onClose={vi.fn()} />);
+      act(() => {
+        useToastStore.getState().add('A warning', 'warning');
+        useToastStore.getState().add('An error', 'error');
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+      await waitFor(() => expect(useToastStore.getState().toasts).toEqual([]));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('marks Sign out busy (focus kept), says so, and sends one request on a double click', async () => {
     let release!: () => void;
     const fetchMock = vi.fn(() => new Promise<Response>((r) => { release = () => r(new Response(null)); }));
