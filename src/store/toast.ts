@@ -42,6 +42,10 @@ export const useToastStore = create<ToastStore>((set) => ({
   },
 }));
 
+/** The person has moved on (another dialog or page): earlier errors are stale.
+ *  Not on a success: something else saving must not hide a failure. */
+export const clearErrorToasts = () => useToastStore.getState().clearErrorsSince(0);
+
 // Convenience hook — use this everywhere instead of importing the store directly
 export function useToast() {
   const add = useToastStore((s) => s.add);
