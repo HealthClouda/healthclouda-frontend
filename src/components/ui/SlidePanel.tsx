@@ -2,7 +2,7 @@
 
 import { createPortal } from 'react-dom';
 import { useEffect } from 'react';
-import { useToastStore } from '@/store/toast';
+import { clearErrorToasts, useToastStore } from '@/store/toast';
 
 interface SlidePanelProps {
   open: boolean;
@@ -22,6 +22,7 @@ let openPanels = 0;
 export function SlidePanel({ open, onClose, title, subtitle, children, footer }: SlidePanelProps) {
   useEffect(() => {
     if (!open) return;
+    clearErrorToasts();
     openPanels += 1;
     document.body.setAttribute('data-panel-open', '');
     // Errors raised while this panel is open are about its form; once it

@@ -8,6 +8,8 @@ export interface ToastItem {
   type: ToastType;
   /** Order of arrival, so a panel can clear only the errors raised while it was open. */
   seq?: number;
+  /** When it appeared (ms), so moving on never clears one nobody has read. */
+  at?: number;
 }
 
 interface ToastStore {
@@ -30,7 +32,7 @@ export const useToastStore = create<ToastStore>((set) => ({
       seq: s.seq + 1,
       toasts: [
         ...s.toasts.filter((t) => !(t.message === message && t.type === type)),
-        { id, message, type, seq: s.seq + 1 },
+        { id, message, type, seq: s.seq + 1, at: Date.now() },
       ],
     }));
   },
@@ -41,6 +43,21 @@ export const useToastStore = create<ToastStore>((set) => ({
     set((s) => ({ toasts: s.toasts.filter((t) => !(t.type === 'error' && (t.seq ?? 0) > seq)) }));
   },
 }));
+
+const UNREAD_MS = 3000;
+
+/** The person has moved on (another dialog, panel or page): earlier errors are
+ *  stale. One that only just appeared stays, as it has not been read yet.
+ *  Not on a success: something else saving must not hide a failure. */
+export function clearErrorToasts() {
+  const readBefore = Date.now() - UNREAD_MS;
+  useToastStore.setState((s) => ({
+    toasts: s.toasts.filter((t) => t.type !== 'error' || (t.at ?? 0) > readBefore),
+  }));
+}
+
+/** Sign-out: the next page shares this list, so it starts empty. */
+export const clearAllToasts = () => useToastStore.setState({ toasts: [] });
 
 // Convenience hook — use this everywhere instead of importing the store directly
 export function useToast() {

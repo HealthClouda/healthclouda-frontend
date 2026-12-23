@@ -2,16 +2,18 @@
 
 import { useCallback, useSyncExternalStore } from 'react';
 import type { NavItem } from '@/components/layout/Sidebar';
+import { clearErrorToasts } from '@/store/toast';
 
 // pushState fires no event, so the hook's own changes notify through this set.
 const listeners = new Set<() => void>();
 
 function subscribe(onChange: () => void) {
+  const onPop = () => { clearErrorToasts(); onChange(); };
   listeners.add(onChange);
-  window.addEventListener('popstate', onChange);
+  window.addEventListener('popstate', onPop);
   return () => {
     listeners.delete(onChange);
-    window.removeEventListener('popstate', onChange);
+    window.removeEventListener('popstate', onPop);
   };
 }
 
@@ -27,6 +29,7 @@ function pushHash(target: string) {
   // `null`, not the current state: Next.js only records the new URL (and so
   // keeps it on its own later address writes) when the state isn't its own.
   window.history.pushState(null, '', target ? `#${target}` : pathname + search);
+  clearErrorToasts();
   listeners.forEach((l) => l());
 }
 

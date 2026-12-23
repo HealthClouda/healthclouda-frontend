@@ -2,6 +2,7 @@
 
 import { createPortal } from 'react-dom';
 import { useEffect, useId, useRef } from 'react';
+import { clearErrorToasts } from '@/store/toast';
 
 type IconColor = 'primary' | 'success' | 'warning' | 'danger' | 'purple';
 
@@ -51,6 +52,10 @@ export function Modal({ open, onClose, title, description, icon, iconColor = 'pr
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
   }, [open, onClose]);
+
+  useEffect(() => {
+    if (open) clearErrorToasts();
+  }, [open]);
 
   // FLAG-201: on open, the cursor goes to the first text box (else the dialog),
   // the page behind stops scrolling, and Tab stays inside; on close, focus goes
