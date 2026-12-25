@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
 import { SuperadminDashboard } from './SuperadminDashboard';
+import { useToastStore } from '@/store/toast';
 import type { User } from '@/types/auth';
 
 vi.mock('next/navigation', () => ({
@@ -67,7 +68,7 @@ describe('Superadmin: merge requests under Records', () => {
     window.location.hash = '#records';
     render(<SuperadminDashboard user={user} initialStats={stats as never} />);
     fireEvent.click(await screen.findByRole('button', { name: 'View HCL-HIDE02 into HCL-KEEP01' }));
-    expect(dataGetMock.mock.calls.map(([p]) => p)).toContain('/patients/merge-requests/?status=ESCALATED');
+    expect(dataGetMock.mock.calls.map(([p]) => p)).toContain('/patients/merge-requests/?status=ESCALATED&page_size=20');
     await screen.findByRole('heading', { name: 'Are these the same person?' });
     expect(window.location.hash).toBe('#records/mr-1');
   });
@@ -88,7 +89,9 @@ describe('Superadmin: merge requests under Records', () => {
     expect(dialog).toHaveTextContent('Everything on HCL-HIDE02 moves to HCL-KEEP01');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Merge records' }));
     await waitFor(() => expect(dataActionMock).toHaveBeenCalledWith('/patients/merge-requests/mr-1/confirm/', 'POST', undefined));
-    expect(await screen.findByText('Records merged')).toBeInTheDocument();
+    // The Toaster isn't rendered here; the message lands in the toast store.
+    await waitFor(() => expect(useToastStore.getState().toasts.map((t) => t.message)).toContain('Records merged'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('a refusal stays in the dialog in the server’s words', async () => {
