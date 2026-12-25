@@ -194,3 +194,21 @@ export function roleLabel(role: string): string {
 export function withoutResendInstruction(message: string): string {
   return message.replace(/\s*Resend with \S+=true[^.]*\.\s*$/, '').trim() || message;
 }
+
+/** Today as `YYYY-MM-DD` here, not in UTC: in Lagos toISOString() is still yesterday until 01:00. */
+export function todayLocal(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Why a corrected date of birth cannot be saved, or null. A date input reports ''
+ * while it is half typed, so a recorded date is never saved as blank, and a
+ * two-digit year arrives as the year 0090.
+ */
+export function birthDateProblem(value: string, recorded: string): string | null {
+  if (!value) return recorded ? 'Enter the full date of birth.' : null;
+  if (value < '1900-01-01') return 'Enter the year in full, for example 1990.';
+  if (value > todayLocal()) return 'The date of birth cannot be in the future.';
+  return null;
+}

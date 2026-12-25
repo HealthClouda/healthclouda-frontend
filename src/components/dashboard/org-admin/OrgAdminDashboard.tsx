@@ -18,7 +18,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Avatar } from '@/components/ui/Avatar';
 import { WardRotaPanel } from '@/components/dashboard/org-admin/WardRotaPanel';
 import { WardSetupPanel, type WardSetupTarget } from '@/components/dashboard/org-admin/WardSetupPanel';
-import { formatDate, roleLabel, splitName, truncate } from '@/lib/utils';
+import { birthDateProblem, formatDate, roleLabel, splitName, todayLocal, truncate } from '@/lib/utils';
 import { ENDPOINTS } from '@/lib/config';
 import type { User } from '@/types/auth';
 import type {
@@ -359,10 +359,7 @@ function EditPatientPanel({ patient, onClose, onSaved }: {
     setForm(snapshot);
   }
 
-  // Local date, not UTC (review of #174): in Lagos (UTC+1) toISOString() is
-  // still yesterday between 00:00 and 01:00, which refused a birth today.
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const birthProblem = form && original ? birthDateProblem(form.date_of_birth, original.date_of_birth) : null;
   const changes: Partial<Record<keyof IdentityForm, string | null>> = {};
   if (form && original) {
     if (form.first_name.trim() !== original.first_name) changes.first_name = form.first_name.trim();
@@ -371,7 +368,7 @@ function EditPatientPanel({ patient, onClose, onSaved }: {
     if (form.gender !== original.gender) changes.gender = form.gender;
   }
   const valid = !!form && form.first_name.trim() !== '' && form.last_name.trim() !== ''
-    && (!form.date_of_birth || form.date_of_birth <= today);
+    && !birthProblem;
   const canSave = valid && consented && Object.keys(changes).length > 0 && !saving;
 
   async function save() {
@@ -420,7 +417,8 @@ function EditPatientPanel({ patient, onClose, onSaved }: {
             <input className={formInputClass} maxLength={100} value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
           </FormField>
           <FormField label="Date of birth">
-            <input type="date" max={today} className={formInputClass} value={form.date_of_birth} onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })} />
+            <input type="date" min="1900-01-01" max={todayLocal()} className={formInputClass} value={form.date_of_birth} onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })} />
+            {birthProblem && <span role="status" className="text-[11.5px] text-danger">{birthProblem}</span>}
           </FormField>
           <FormField label="Sex">
             <select className={formInputClass} value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value as PatientIdentity['gender'] })}>

@@ -133,7 +133,7 @@ const ACTIONS: Record<MergeAction, {
   },
 };
 
-export function MergeRequestView({ id, onBack }: { id: string; onBack: () => void }) {
+export function MergeRequestView({ id, onBack, onChanged }: { id: string; onBack: () => void; onChanged: () => void }) {
   const detail = useApi<PatientMergeRequestDetail>(ENDPOINTS.PATIENT_MERGE_REQUEST(id));
   // useApi keeps the last request's data while the next one loads.
   const request = detail.data?.id === id ? detail.data : null;
@@ -170,6 +170,7 @@ export function MergeRequestView({ id, onBack }: { id: string; onBack: () => voi
       setWorking(false);
       // After a refusal too: someone else may have settled it.
       detail.refetch();
+      onChanged();
     }
   }
 
@@ -260,12 +261,18 @@ export function MergeRequestView({ id, onBack }: { id: string; onBack: () => voi
   );
 }
 
-/** Requests a single hospital may not decide alone, waiting ones first. */
-export function MergeRequestList({ onView }: { onView: (id: string) => void }) {
+/** The list's filter and page, held by RecordsPage so opening a request keeps them. */
+export function useMergeRequests() {
   const [filter, setFilter] = useState<PatientMergeStatus | ''>('ESCALATED');
-  const { items, count, page, setPage, totalPages, loading, error, refetch } = usePaginatedList<PatientMergeRequest>(
+  const list = usePaginatedList<PatientMergeRequest>(
     ENDPOINTS.PATIENT_MERGE_REQUESTS + (filter ? `?status=${filter}` : ''),
   );
+  return { filter, setFilter, ...list };
+}
+
+/** Requests a single hospital may not decide alone, waiting ones first. */
+export function MergeRequestList({ requests, onView }: { requests: ReturnType<typeof useMergeRequests>; onView: (id: string) => void }) {
+  const { filter, setFilter, items, count, page, setPage, totalPages, loading, error, refetch } = requests;
 
   const columns: DataTableColumn<PatientMergeRequest>[] = [
     { key: 'patient', header: 'Patient', render: (m) => (

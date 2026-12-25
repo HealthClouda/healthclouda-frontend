@@ -6,7 +6,7 @@ import { useApi } from '@/hooks/use-api';
 import { FilterTabs } from '@/components/ui/FilterTabs';
 import { ENDPOINTS } from '@/lib/config';
 import type { PatientSearchResult } from '@/types/dashboard';
-import { MergeRequestList, MergeRequestView } from './MergeRequests';
+import { MergeRequestList, MergeRequestView, useMergeRequests } from './MergeRequests';
 import { PatientSearch, PatientView } from './PatientRegister';
 
 const TABS = [
@@ -24,6 +24,7 @@ export function RecordsPage() {
   const [viewingId, setViewingId] = useDashboardDetail('records');
   const viewingPatient = viewingId?.startsWith(PATIENT) ? viewingId.slice(PATIENT.length) : null;
   const [tab, setTab] = useState<(typeof TABS)[number]['value']>(viewingPatient ? 'patients' : 'merges');
+  const merges = useMergeRequests();
   const [query, setQuery] = useState('');
   const search = useApi<PatientSearchResult>(query ? `${ENDPOINTS.SA_PATIENTS}?query=${encodeURIComponent(query)}` : null);
 
@@ -38,7 +39,7 @@ export function RecordsPage() {
 
   const back = () => setViewingId(null);
   if (viewingPatient) return <PatientView key={viewingPatient} id={viewingPatient} onBack={back} onChanged={search.refetch} />;
-  if (viewingId) return <MergeRequestView key={viewingId} id={viewingId} onBack={back} />;
+  if (viewingId) return <MergeRequestView key={viewingId} id={viewingId} onBack={back} onChanged={merges.refetch} />;
 
   return (
     <div className="space-y-4">
@@ -50,7 +51,7 @@ export function RecordsPage() {
         <FilterTabs value={tab} options={TABS} onChange={setTab} label="Records" />
       </div>
       {tab === 'merges'
-        ? <MergeRequestList onView={setViewingId} />
+        ? <MergeRequestList requests={merges} onView={setViewingId} />
         : (
           <PatientSearch
             query={query}

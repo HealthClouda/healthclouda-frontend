@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { FormField, formInputClass } from '@/components/ui/FormField';
 import { useToast } from '@/store/toast';
-import { formatDate } from '@/lib/utils';
+import { birthDateProblem, formatDate, todayLocal } from '@/lib/utils';
 import { ENDPOINTS } from '@/lib/config';
 import type { MergeRecord, PatientSearchResult, RegisterPatient } from '@/types/dashboard';
 
@@ -137,16 +137,15 @@ function CorrectionPanel({ patient, onClose, onSaved }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const now = new Date(); // local date, not UTC: a birth today is not in the future
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const birthProblem = birthDateProblem(form.date_of_birth, original.date_of_birth);
   const next: IdentityForm = { ...form, first_name: form.first_name.trim(), last_name: form.last_name.trim() };
   const changes: Record<string, string | null> = {};
   for (const key of Object.keys(next) as (keyof IdentityForm)[]) {
     if (next[key] !== original[key]) changes[key] = key === 'date_of_birth' ? next[key] || null : next[key];
   }
-  // An emergency record has no surname yet: a name may stay blank, not become blank.
+  // An emergency record has no surname yet: a detail may stay blank, not become blank.
   const valid = (!!next.first_name || !original.first_name) && (!!next.last_name || !original.last_name)
-    && (!next.date_of_birth || next.date_of_birth <= today);
+    && !birthProblem;
   const canSave = valid && consented && !!reason.trim() && Object.keys(changes).length > 0 && !saving;
 
   async function save() {
@@ -190,7 +189,8 @@ function CorrectionPanel({ patient, onClose, onSaved }: {
         <input className={formInputClass} maxLength={100} value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
       </FormField>
       <FormField label="Date of birth">
-        <input type="date" max={today} className={formInputClass} value={form.date_of_birth} onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })} />
+        <input type="date" min="1900-01-01" max={todayLocal()} className={formInputClass} value={form.date_of_birth} onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })} />
+        {birthProblem && <span role="status" className="text-[11.5px] text-danger">{birthProblem}</span>}
       </FormField>
       <FormField label="Gender">
         <select className={formInputClass} value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
