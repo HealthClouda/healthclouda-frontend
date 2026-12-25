@@ -119,15 +119,16 @@ describe('Superadmin: merge requests under Records', () => {
   });
 
   it.each([
-    ['MERGED', ['Undo merge']],
-    ['FLAGGED', []],
-    ['REJECTED', []],
-    ['UNDONE', []],
-  ])('a %s request offers only %j', async (status, expected) => {
+    ['MERGED', ['Undo merge'], 'Record that is hidden'],
+    ['FLAGGED', [], 'Record that would be hidden'],
+    ['REJECTED', [], 'Second record'],
+    ['UNDONE', [], 'Second record'],
+  ])('a %s request offers only %j and heads the other record "%s"', async (status, expected, title) => {
     serve({ status });
     await openRequest('Merge request'); // decided, so no longer a question
     const offered = ['Merge records', 'Not a duplicate', 'Undo merge'].filter((name) => screen.queryByRole('button', { name }));
     expect(offered).toEqual(expected);
+    expect(screen.getByRole('columnheader', { name: new RegExp(title) })).toBeInTheDocument();
   });
 
   // Review of #244: false "Different" marks push towards rejecting a real duplicate.

@@ -69,7 +69,15 @@ function Hospitals({ record }: { record: MergeRecord }) {
   );
 }
 
-function Comparison({ kept, absorbed }: { kept: MergeRecord; absorbed: MergeRecord }) {
+/** Column headings that stay true: nothing is hidden unless the merge stands. */
+function headings(status: PatientMergeStatus): [string, string] {
+  if (status === 'MERGED') return ['Record that stays', 'Record that is hidden'];
+  if (status === 'ESCALATED' || status === 'FLAGGED') return ['Record that stays', 'Record that would be hidden'];
+  return ['First record', 'Second record'];
+}
+
+function Comparison({ kept, absorbed, status }: { kept: MergeRecord; absorbed: MergeRecord; status: PatientMergeStatus }) {
+  const [keptTitle, absorbedTitle] = headings(status);
   const cell = 'px-5 py-2.5 align-top text-ink break-words';
   const rows: { label: string; kept: React.ReactNode; absorbed: React.ReactNode; different?: boolean }[] = [
     ...FACTS.map((f) => ({
@@ -87,7 +95,7 @@ function Comparison({ kept, absorbed }: { kept: MergeRecord; absorbed: MergeReco
         <thead>
           <tr className="border-b border-border align-top">
             <td className="w-40 px-5 py-3" />
-            {[{ title: 'Record that stays', r: kept }, { title: 'Record that is hidden', r: absorbed }].map(({ title, r }) => (
+            {[{ title: keptTitle, r: kept }, { title: absorbedTitle, r: absorbed }].map(({ title, r }) => (
               <th key={title} scope="col" className="px-5 py-3 font-bold text-ink">
                 {title}
                 <span className="block font-mono text-[12px] font-normal text-text-soft">{r.healthclouda_id}</span>
@@ -237,7 +245,7 @@ function MergeRequestView({ id, onBack, onChanged }: { id: string; onBack: () =>
         </p>
       )}
 
-      <Comparison kept={kept} absorbed={absorbed} />
+      <Comparison kept={kept} absorbed={absorbed} status={request.status} />
 
       <ConfirmDialog
         open={!!action}
