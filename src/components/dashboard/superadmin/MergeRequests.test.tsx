@@ -53,10 +53,10 @@ function serve(over: Record<string, unknown> = {}, records: { duplicate?: object
   });
 }
 
-async function openRequest() {
+async function openRequest(heading = 'Are these the same person?') {
   window.location.hash = '#records/mr-1';
   render(<SuperadminDashboard user={user} initialStats={stats as never} />);
-  await screen.findByRole('heading', { name: 'Are these the same person?' });
+  await screen.findByRole('heading', { name: heading });
 }
 const row = (label: RegExp) => screen.getByRole('rowheader', { name: label }).closest('tr')!;
 
@@ -125,7 +125,7 @@ describe('Superadmin: merge requests under Records', () => {
     ['UNDONE', []],
   ])('a %s request offers only %j', async (status, expected) => {
     serve({ status });
-    await openRequest();
+    await openRequest('Merge request'); // decided, so no longer a question
     const offered = ['Merge records', 'Not a duplicate', 'Undo merge'].filter((name) => screen.queryByRole('button', { name }));
     expect(offered).toEqual(expected);
   });

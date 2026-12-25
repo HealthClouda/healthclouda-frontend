@@ -200,7 +200,9 @@ function MergeRequestView({ id, onBack, onChanged }: { id: string; onBack: () =>
       {back}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 ref={heading} tabIndex={-1} className="font-body font-black text-[22px] text-ink outline-none">Are these the same person?</h2>
+          <h2 ref={heading} tabIndex={-1} className="font-body font-black text-[22px] text-ink outline-none">
+            {waiting ? 'Are these the same person?' : 'Merge request'}
+          </h2>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-text-soft">
             <MergeStatusBadge status={request.status} />
             <span>
