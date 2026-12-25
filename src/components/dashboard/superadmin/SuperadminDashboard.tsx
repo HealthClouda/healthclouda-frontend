@@ -17,7 +17,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { OrgLicences } from './OrgLicences';
-import { RecordsPage } from './MergeRequests';
+import { RecordsPage } from './RecordsPage';
 import { formInputClass, formFilterClass } from '@/components/ui/FormField';
 import { formatDate, formatDateTime, timeAgo, truncate, roleLabel, canonicalRole } from '@/lib/utils';
 import { ENDPOINTS } from '@/lib/config';

@@ -1086,8 +1086,17 @@ export interface MergeRecord {
   email: string | null;
   registration_incomplete: boolean;
   has_portal_login: boolean;
-  hospitals: { name: string; open_episode: boolean; admitted: boolean }[];
+  hospitals: { name: string; open_episode: boolean; admitted: boolean; removed?: boolean }[];
   created_at: string;
+}
+
+/** The patient register (backend #342): the same identity-only row, found by search. */
+export type RegisterPatient = MergeRecord;
+export interface PatientSearchResult {
+  count: number;
+  returned: number;
+  truncated: boolean;
+  results: RegisterPatient[];
 }
 
 /** GET /patients/merge-requests/<id>/ as a superadmin. Hospitals don't get the two records. */
