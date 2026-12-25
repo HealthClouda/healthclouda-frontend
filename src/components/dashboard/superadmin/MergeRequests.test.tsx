@@ -130,6 +130,45 @@ describe('Superadmin: merge requests under Records', () => {
     expect(offered).toEqual(expected);
   });
 
+  // Review of #244: false "Different" marks push towards rejecting a real duplicate.
+  it('the same phone in its local and international form is not a difference', async () => {
+    serve({}, { duplicate: { phone: '+2348033334444' } });
+    await openRequest();
+    expect(within(row(/^Phone/)).queryByText('Different')).not.toBeInTheDocument();
+  });
+
+  it('a missing surname is not a difference, a different one is', async () => {
+    serve({}, { duplicate: { last_name: '' } });
+    await openRequest();
+    expect(within(row(/^Name/)).queryByText('Different')).not.toBeInTheDocument();
+    cleanup();
+    serve({}, { duplicate: { last_name: 'Okoro' } });
+    await openRequest();
+    expect(within(row(/^Name/)).getByText('Different')).toBeInTheDocument();
+  });
+
+  it('offers no action on old data when the reload after a merge fails', async () => {
+    await openRequest();
+    fireEvent.click(screen.getByRole('button', { name: 'Merge records' }));
+    dataGetMock.mockRejectedValue(new Error('Connection lost'));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Merge records' }));
+    expect(await screen.findByText('Connection lost')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Merge records' })).not.toBeInTheDocument();
+  });
+
+  it('a notice opened while already on Records reloads the waiting requests', async () => {
+    serve({}, {}, [{ id: 'n-1', notification_type: 'PATIENT_MERGE_ESCALATED', title: 't', message: 'Demo Clinic asked to merge HCL-HIDE02 into HCL-KEEP01.', is_read: false, created_at: '2026-12-25T09:00:00Z' }]);
+    window.location.hash = '#records';
+    render(<SuperadminDashboard user={user} initialStats={stats as never} />);
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Show' }), { target: { value: 'MERGED' } });
+    const waitingLoads = () => dataGetMock.mock.calls.filter(([p]) => String(p).includes('status=ESCALATED')).length;
+    const before = waitingLoads();
+    fireEvent.click(await screen.findByRole('button', { name: '1 unread notifications' }));
+    fireEvent.click(screen.getByRole('button', { name: /Demo Clinic asked to merge/ }));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Show' })).toHaveValue('ESCALATED'));
+    expect(waitingLoads()).toBeGreaterThan(before);
+  });
+
   it('the bell notice opens Records and is marked read', async () => {
     serve({}, {}, [{ id: 'n-1', notification_type: 'PATIENT_MERGE_ESCALATED', title: 't', message: 'Demo Clinic asked to merge HCL-HIDE02 into HCL-KEEP01.', is_read: false, created_at: '2026-12-25T09:00:00Z' }]);
     render(<SuperadminDashboard user={user} initialStats={stats as never} />);
