@@ -1056,6 +1056,11 @@ export interface PatientMergeRequest {
   survivor: string;
   duplicate_name: string;
   survivor_name: string;
+  duplicate_healthclouda_id?: string;
+  survivor_healthclouda_id?: string;
+  // Backend #341.
+  organization_name?: string;
+  flagged_by_name?: string;
   flagged_by: string | null;
   confirmed_by: string | null;
   confirmed_at: string | null;
@@ -1067,6 +1072,28 @@ export interface PatientMergeRequest {
   // thought to name (the live bed pointer, the hospital's own access grant).
   rows_moved: Record<string, number>;
   created_at: string;
+}
+
+/** One of the two records in an opened request (backend #341, live schema 2026-12-25). */
+export interface MergeRecord {
+  id: string;
+  healthclouda_id: string;
+  first_name: string;
+  last_name: string;
+  date_of_birth: string | null;
+  gender: string | null;
+  phone: string;
+  email: string | null;
+  registration_incomplete: boolean;
+  has_portal_login: boolean;
+  hospitals: { name: string; open_episode: boolean; admitted: boolean }[];
+  created_at: string;
+}
+
+/** GET /patients/merge-requests/<id>/ as a superadmin. Hospitals don't get the two records. */
+export interface PatientMergeRequestDetail extends PatientMergeRequest {
+  duplicate_record: MergeRecord;
+  survivor_record: MergeRecord;
 }
 
 // POST /patients/merge-requests/ — `duplicate_id`/`survivor_id` are

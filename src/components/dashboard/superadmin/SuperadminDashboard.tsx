@@ -17,6 +17,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { OrgLicences } from './OrgLicences';
+import { RecordsPage } from './MergeRequests';
 import { formInputClass, formFilterClass } from '@/components/ui/FormField';
 import { formatDate, formatDateTime, timeAgo, truncate, roleLabel, canonicalRole } from '@/lib/utils';
 import { ENDPOINTS } from '@/lib/config';
@@ -64,7 +65,7 @@ function SearchIcon() {
 }
 
 // ─── Nav ─────────────────────────────────────────────────────────
-// Records/Billing/Settings are "Soon": no backend surface yet
+// Billing/Settings are "Soon": no backend surface yet
 // (design_handoff_dashboards/README.md roadmap items).
 
 const NAV: NavItem[] = [
@@ -72,7 +73,7 @@ const NAV: NavItem[] = [
   { id: 'organizations', label: 'Organisations', icon: <BuildingIcon /> },
   { id: 'users', label: 'Users', icon: <UsersIcon /> },
   { id: 'audit', label: 'Audit Logs', icon: <ClipboardIcon /> },
-  { id: 'records', label: 'Records', icon: <RecordsIcon />, section: 'Platform', soon: true },
+  { id: 'records', label: 'Records', icon: <RecordsIcon />, section: 'Platform' },
   { id: 'billing', label: 'Billing', icon: <BillingIcon />, soon: true },
   { id: 'messages', label: 'Messages', icon: <MessagesIcon /> },
   { id: 'settings', label: 'Settings', icon: <SettingsIcon />, section: 'System', soon: true },
@@ -1709,7 +1710,14 @@ const PAGE_TITLES: Record<string, string> = {
   organizations: 'Organisations',
   users: 'Users',
   audit: 'Audit Logs',
+  records: 'Records',
   messages: 'Messages',
+};
+
+/** The screen each kind of notice opens. */
+const NOTICE_PAGES: Record<string, string> = {
+  CONTACT_ENQUIRY: 'messages',
+  PATIENT_MERGE_ESCALATED: 'records',
 };
 
 interface Props {
@@ -1745,9 +1753,13 @@ export function SuperadminDashboard({ user, initialStats }: Props) {
   const notifList = notifs.data?.results ?? [];
   const unreadNotifs = notifList.filter((n) => !n.is_read);
 
-  // A new-enquiry notice opens Messages; opening it counts as reading it (group 5).
-  async function openEnquiryNotice(n: StaffNotificationItem) {
-    setPage('messages');
+  // Remounts Records, so a notice opened while already there shows the waiting requests afresh.
+  const [noticesOpened, setNoticesOpened] = useState(0);
+
+  // A notice opens the screen it is about; opening it counts as reading it (group 5).
+  async function openNotice(n: StaffNotificationItem, target: string) {
+    setPage(target);
+    setNoticesOpened((c) => c + 1);
     if (n.is_read) return;
     try {
       await apiAction(ENDPOINTS.STAFF_NOTIF_READ(n.id), 'PATCH');
@@ -1777,7 +1789,7 @@ export function SuperadminDashboard({ user, initialStats }: Props) {
       notificationCount={unreadNotifs.length}
       notifications={notifList.map((n) => ({
         id: n.id, message: n.message, read: n.is_read, created_at: n.created_at,
-        onOpen: n.notification_type === 'CONTACT_ENQUIRY' ? () => openEnquiryNotice(n) : undefined,
+        onOpen: NOTICE_PAGES[n.notification_type] ? () => openNotice(n, NOTICE_PAGES[n.notification_type]) : undefined,
       }))}
       onMarkAllRead={markAllRead}
       smallScreenGateFor="Super Admin"
@@ -1786,6 +1798,7 @@ export function SuperadminDashboard({ user, initialStats }: Props) {
       {page === 'organizations' && <OrgsPage onInviteAdmin={(org) => { setInviteOrg(org); setPage('users'); }} />}
       {page === 'users'         && <UsersPage currentUserId={user.id} inviteOrg={inviteOrg} onInviteOpened={clearInviteOrg} />}
       {page === 'audit'         && <AuditPage />}
+      {page === 'records'       && <RecordsPage key={noticesOpened} />}
       {page === 'messages'      && (
         // The open list refetches quietly when any enquiry changes.
         <LiveUpdatesContext.Provider value={{ tick: enquiriesChanged, counts: {}, unreadNotifications: 0 }}>
