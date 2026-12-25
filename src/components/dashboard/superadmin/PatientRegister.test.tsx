@@ -140,6 +140,17 @@ describe('Superadmin: correct a patient', () => {
     expect(saveButton(panel)).toBeEnabled();
   });
 
+  // Review of #245. A date input reports '' while it is half typed, and 0090 for a two-digit year.
+  it.each([['half typed or cleared', ''], ['a two-digit year', '0090-05-04']])('does not save a date of birth that is %s', async (_, value) => {
+    const panel = await openCorrection();
+    fireEvent.change(within(panel).getByLabelText('Why is this being corrected?'), { target: { value: 'ID seen' } });
+    fireEvent.click(within(panel).getByRole('checkbox'));
+    fireEvent.change(within(panel).getByLabelText('First name'), { target: { value: 'Ngozika' } });
+    expect(saveButton(panel)).toBeEnabled();
+    fireEvent.change(within(panel).getByLabelText('Date of birth'), { target: { value } });
+    expect(saveButton(panel)).toBeDisabled();
+  });
+
   it('a refusal stays in the panel in the server’s words', async () => {
     dataActionMock.mockRejectedValue(new ClientApiError(400, { details: { date_of_birth: ['Date of birth cannot be in the future.'] } }, 'Validation failed'));
     const panel = await openCorrection();
