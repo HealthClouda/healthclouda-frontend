@@ -34,17 +34,27 @@ function MergeStatusBadge({ status }: { status: PatientMergeStatus }) {
 
 const GENDER: Record<string, string> = { M: 'Male', F: 'Female', O: 'Other' };
 
-const FACTS: { label: string; value: (r: MergeRecord) => string }[] = [
-  { label: 'Name', value: (r) => `${r.first_name} ${r.last_name}`.trim() },
+/** 0803…, +234803… and 00234803… are one number. */
+const localPhone = (phone: string) => phone.replace(/\D/g, '').replace(/^(00)?234|^0/, '');
+
+// `compare`: what decides whether the two records disagree, when it isn't the text shown.
+const FACTS: { label: string; value: (r: MergeRecord) => string; compare?: (r: MergeRecord) => string[] }[] = [
+  // Part by part: an emergency record has no surname, which is missing, not different.
+  { label: 'Name', value: (r) => `${r.first_name} ${r.last_name}`.trim(), compare: (r) => [r.first_name, r.last_name] },
   { label: 'Date of birth', value: (r) => (r.date_of_birth ? formatDate(r.date_of_birth) : '') },
   { label: 'Gender', value: (r) => GENDER[r.gender ?? ''] ?? '' },
-  { label: 'Phone', value: (r) => r.phone },
+  { label: 'Phone', value: (r) => r.phone, compare: (r) => [localPhone(r.phone)] },
   { label: 'Email', value: (r) => r.email ?? '' },
 ];
 
 /** Both filled in and not the same. A blank is missing, not a disagreement. */
 function differs(a: string, b: string) {
   return !!a && !!b && a.trim().toLowerCase() !== b.trim().toLowerCase();
+}
+
+function disagree({ value, compare = (r) => [value(r)] }: (typeof FACTS)[number], a: MergeRecord, b: MergeRecord) {
+  const other = compare(b);
+  return compare(a).some((part, i) => differs(part, other[i]));
 }
 
 function Hospitals({ record }: { record: MergeRecord }) {
@@ -64,7 +74,7 @@ function Comparison({ kept, absorbed }: { kept: MergeRecord; absorbed: MergeReco
   const rows: { label: string; kept: React.ReactNode; absorbed: React.ReactNode; different?: boolean }[] = [
     ...FACTS.map((f) => ({
       label: f.label, kept: f.value(kept) || '–', absorbed: f.value(absorbed) || '–',
-      different: differs(f.value(kept), f.value(absorbed)),
+      different: disagree(f, kept, absorbed),
     })),
     { label: 'Hospitals', kept: <Hospitals record={kept} />, absorbed: <Hospitals record={absorbed} /> },
     { label: 'Portal sign-in', kept: kept.has_portal_login ? 'Yes' : 'No', absorbed: absorbed.has_portal_login ? 'Yes' : 'No' },
@@ -175,7 +185,8 @@ function MergeRequestView({ id, onBack, onChanged }: { id: string; onBack: () =>
       ← Back to records
     </button>
   );
-  if (detail.error && !request) {
+  // Even with the request on screen: after an action, old data would offer it again.
+  if (detail.error) {
     return <div className="space-y-4">{back}<ErrorState title="Couldn't load this request" message={detail.error} onRetry={detail.refetch} /></div>;
   }
   if (!request) {
@@ -279,7 +290,7 @@ export function RecordsPage() {
       <div>
         <div className="text-[13px] font-semibold text-ink">{m.survivor_name || '–'}</div>
         <div className="text-[11px] text-text-soft">
-          <span className="font-mono">{m.duplicate_healthclouda_id}</span> into <span className="font-mono">{m.survivor_healthclouda_id}</span>
+          <span className="font-mono whitespace-nowrap">{m.duplicate_healthclouda_id}</span> into <span className="font-mono whitespace-nowrap">{m.survivor_healthclouda_id}</span>
         </div>
       </div>
     ) },
@@ -303,7 +314,7 @@ export function RecordsPage() {
       <div>
         <h2 ref={listHeading} tabIndex={-1} className="font-body font-black text-[22px] text-ink outline-none">Records</h2>
         <p className="text-[13px] text-text-soft mt-0.5">
-          Two records that may be the same patient. They come to you when another hospital also holds one of them.
+          Merge requests: two records that may be the same patient, where another hospital also holds one of them.
         </p>
       </div>
       <DataTable

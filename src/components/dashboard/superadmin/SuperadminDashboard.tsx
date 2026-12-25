@@ -1753,9 +1753,13 @@ export function SuperadminDashboard({ user, initialStats }: Props) {
   const notifList = notifs.data?.results ?? [];
   const unreadNotifs = notifList.filter((n) => !n.is_read);
 
+  // Remounts Records, so a notice opened while already there shows the waiting requests afresh.
+  const [noticesOpened, setNoticesOpened] = useState(0);
+
   // A notice opens the screen it is about; opening it counts as reading it (group 5).
   async function openNotice(n: StaffNotificationItem, target: string) {
     setPage(target);
+    setNoticesOpened((c) => c + 1);
     if (n.is_read) return;
     try {
       await apiAction(ENDPOINTS.STAFF_NOTIF_READ(n.id), 'PATCH');
@@ -1794,7 +1798,7 @@ export function SuperadminDashboard({ user, initialStats }: Props) {
       {page === 'organizations' && <OrgsPage onInviteAdmin={(org) => { setInviteOrg(org); setPage('users'); }} />}
       {page === 'users'         && <UsersPage currentUserId={user.id} inviteOrg={inviteOrg} onInviteOpened={clearInviteOrg} />}
       {page === 'audit'         && <AuditPage />}
-      {page === 'records'       && <RecordsPage />}
+      {page === 'records'       && <RecordsPage key={noticesOpened} />}
       {page === 'messages'      && (
         // The open list refetches quietly when any enquiry changes.
         <LiveUpdatesContext.Provider value={{ tick: enquiriesChanged, counts: {}, unreadNotifications: 0 }}>
