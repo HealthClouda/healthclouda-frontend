@@ -73,6 +73,15 @@ describe('Superadmin: merge requests under Records', () => {
     expect(window.location.hash).toBe('#records/mr-1');
   });
 
+  it('coming back from a request keeps the filter and re-reads the list', async () => {
+    window.location.hash = '#records';
+    render(<SuperadminDashboard user={user} initialStats={stats as never} />);
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Show' }), { target: { value: 'MERGED' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'View HCL-HIDE02 into HCL-KEEP01' }));
+    fireEvent.click(await screen.findByRole('button', { name: '← Back to records' }));
+    expect(await screen.findByRole('combobox', { name: 'Show' })).toHaveValue('MERGED');
+  });
+
   it('marks what differs, in words, and does not call a blank a difference', async () => {
     await openRequest();
     expect(within(row(/^Phone/)).getByText('Different')).toBeInTheDocument();

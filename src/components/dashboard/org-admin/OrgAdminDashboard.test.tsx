@@ -372,6 +372,16 @@ describe('FLAG-058 — org admin corrects a patient\'s name, date of birth and s
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
   });
 
+  // Review of #245: a date input reports '' while half typed, and 0090 for a two-digit year.
+  it.each([['half typed or cleared', ''], ['a two-digit year', '0090-05-04']])('does not save a date of birth that is %s', async (_, value) => {
+    await openEdit();
+    fireEvent.change(screen.getByLabelText(/First name/), { target: { value: 'Musa' } });
+    fireEvent.click(screen.getByLabelText(/patient .*has agreed to this correction/i));
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+    fireEvent.change(screen.getByLabelText(/Date of birth/), { target: { value } });
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  });
+
   it('will not save a date of birth in the future', async () => {
     await openEdit();
     fireEvent.click(screen.getByLabelText(/patient .*has agreed to this correction/i));

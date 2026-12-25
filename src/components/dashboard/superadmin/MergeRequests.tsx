@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useDashboardDetail } from '@/hooks/use-dashboard-page';
 import { useDashboardCrumb } from '@/components/layout/DashboardShell';
 import { useApi, apiAction, usePaginatedList } from '@/hooks/use-api';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
@@ -10,6 +9,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Button } from '@/components/ui/Button';
 import { formInputClass, formFilterClass } from '@/components/ui/FormField';
+import { GENDER, Hospitals } from './PatientRegister';
 import { useToast } from '@/store/toast';
 import { formatDate, truncate } from '@/lib/utils';
 import { ENDPOINTS } from '@/lib/config';
@@ -32,8 +32,6 @@ function MergeStatusBadge({ status }: { status: PatientMergeStatus }) {
   return <StatusBadge status={STATUS[status]?.badge ?? status} label={STATUS[status]?.label} />;
 }
 
-const GENDER: Record<string, string> = { M: 'Male', F: 'Female', O: 'Other' };
-
 /** 0803…, +234803… and 00234803… are one number. */
 const localPhone = (phone: string) => phone.replace(/\D/g, '').replace(/^(00)?234|^0/, '');
 
@@ -55,18 +53,6 @@ function differs(a: string, b: string) {
 function disagree({ value, compare = (r) => [value(r)] }: (typeof FACTS)[number], a: MergeRecord, b: MergeRecord) {
   const other = compare(b);
   return compare(a).some((part, i) => differs(part, other[i]));
-}
-
-function Hospitals({ record }: { record: MergeRecord }) {
-  if (record.hospitals.length === 0) return <>–</>;
-  return (
-    <ul className="space-y-1">
-      {record.hospitals.map((h) => {
-        const now = [h.admitted && 'admitted now', h.open_episode && 'open episode'].filter(Boolean).join(', ');
-        return <li key={h.name}>{h.name}{now && <span className="text-text-soft"> ({now})</span>}</li>;
-      })}
-    </ul>
-  );
 }
 
 /** Column headings that stay true: nothing is hidden unless the merge stands. */
@@ -147,7 +133,7 @@ const ACTIONS: Record<MergeAction, {
   },
 };
 
-function MergeRequestView({ id, onBack, onChanged }: { id: string; onBack: () => void; onChanged: () => void }) {
+export function MergeRequestView({ id, onBack, onChanged }: { id: string; onBack: () => void; onChanged: () => void }) {
   const detail = useApi<PatientMergeRequestDetail>(ENDPOINTS.PATIENT_MERGE_REQUEST(id));
   // useApi keeps the last request's data while the next one loads.
   const request = detail.data?.id === id ? detail.data : null;
@@ -275,25 +261,18 @@ function MergeRequestView({ id, onBack, onChanged }: { id: string; onBack: () =>
   );
 }
 
-/** Records, first part: merges a single hospital may not decide alone. */
-export function RecordsPage() {
+/** The list's filter and page, held by RecordsPage so opening a request keeps them. */
+export function useMergeRequests() {
   const [filter, setFilter] = useState<PatientMergeStatus | ''>('ESCALATED');
-  const { items, count, page, setPage, totalPages, loading, error, refetch } = usePaginatedList<PatientMergeRequest>(
+  const list = usePaginatedList<PatientMergeRequest>(
     ENDPOINTS.PATIENT_MERGE_REQUESTS + (filter ? `?status=${filter}` : ''),
   );
-  const [viewingId, setViewingId] = useDashboardDetail('records');
-  // Any return to the list lands on its heading, as on Organisations.
-  const listHeading = useRef<HTMLHeadingElement>(null);
-  const wasViewing = useRef(viewingId);
-  useEffect(() => {
-    const returned = wasViewing.current !== null && viewingId === null;
-    wasViewing.current = viewingId;
-    if (returned) listHeading.current?.focus();
-  }, [viewingId]);
+  return { filter, setFilter, ...list };
+}
 
-  if (viewingId) {
-    return <MergeRequestView key={viewingId} id={viewingId} onBack={() => setViewingId(null)} onChanged={refetch} />;
-  }
+/** Requests a single hospital may not decide alone, waiting ones first. */
+export function MergeRequestList({ requests, onView }: { requests: ReturnType<typeof useMergeRequests>; onView: (id: string) => void }) {
+  const { filter, setFilter, items, count, page, setPage, totalPages, loading, error, refetch } = requests;
 
   const columns: DataTableColumn<PatientMergeRequest>[] = [
     { key: 'patient', header: 'Patient', render: (m) => (
@@ -310,7 +289,7 @@ export function RecordsPage() {
     { key: 'raised', header: 'Raised', className: 'whitespace-nowrap', render: (m) => <span className="text-xs text-text-soft">{formatDate(m.created_at)}</span> },
     { key: 'actions', header: 'Actions', render: (m) => (
       <button
-        onClick={() => setViewingId(m.id)}
+        onClick={() => onView(m.id)}
         aria-label={`View ${m.duplicate_healthclouda_id} into ${m.survivor_healthclouda_id}`}
         className="border border-border rounded-md px-2.5 py-1 text-[11.5px] font-semibold text-primary hover:bg-chip transition-colors"
       >
@@ -320,41 +299,33 @@ export function RecordsPage() {
   ];
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h2 ref={listHeading} tabIndex={-1} className="font-body font-black text-[22px] text-ink outline-none">Records</h2>
-        <p className="text-[13px] text-text-soft mt-0.5">
-          Merge requests: two records that may be the same patient, where another hospital also holds one of them.
-        </p>
-      </div>
-      <DataTable
-        columns={columns}
-        data={items}
-        getRowKey={(m) => m.id}
-        loading={loading}
-        error={error}
-        onRetry={refetch}
-        toolbar={
-          <select
-            aria-label="Show"
-            className={`${formFilterClass} w-auto`}
-            value={filter}
-            onChange={(e) => setFilter(e.target.value as PatientMergeStatus | '')}
-          >
-            {FILTERS.map((s) => <option key={s} value={s}>{STATUS[s].label}</option>)}
-            <option value="">All requests</option>
-          </select>
-        }
-        emptyTitle={filter === 'ESCALATED' ? 'Nothing needs your decision' : 'No requests here'}
-        emptyDescription={filter === 'ESCALATED'
-          ? 'When a hospital cannot merge two records on its own, the request appears here.'
-          : 'Choose "All requests" to see every one.'}
-        page={page}
-        totalPages={totalPages}
-        onPageChange={setPage}
-        totalCount={count}
-        pageSize={20}
-      />
-    </div>
+    <DataTable
+      columns={columns}
+      data={items}
+      getRowKey={(m) => m.id}
+      loading={loading}
+      error={error}
+      onRetry={refetch}
+      toolbar={
+        <select
+          aria-label="Show"
+          className={`${formFilterClass} w-auto`}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value as PatientMergeStatus | '')}
+        >
+          {FILTERS.map((s) => <option key={s} value={s}>{STATUS[s].label}</option>)}
+          <option value="">All requests</option>
+        </select>
+      }
+      emptyTitle={filter === 'ESCALATED' ? 'Nothing needs your decision' : 'No requests here'}
+      emptyDescription={filter === 'ESCALATED'
+        ? 'When a hospital cannot merge two records on its own, the request appears here.'
+        : 'Choose "All requests" to see every one.'}
+      page={page}
+      totalPages={totalPages}
+      onPageChange={setPage}
+      totalCount={count}
+      pageSize={20}
+    />
   );
 }

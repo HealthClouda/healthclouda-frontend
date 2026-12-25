@@ -323,6 +323,8 @@ export const ENDPOINTS = {
   SA_ORG_VERIFY: (id: string) => `/superadmin/organizations/${id}/verify/`,
   SA_ORG_CREDENTIALS: (id: string) => `/superadmin/organizations/${id}/credentials/`,
   SA_ORG_CREDENTIAL_FILE: (id: string, cid: string) => `/superadmin/organizations/${id}/credentials/${cid}/file/`,
+  SA_PATIENTS: '/superadmin/patients/',
+  SA_PATIENT: (id: string) => `/superadmin/patients/${id}/`,
   SA_USERS: '/auth/users/',
   SA_USER: (id: string) => `/auth/users/${id}/`,
   // Body {reason}, required (backend #325).
