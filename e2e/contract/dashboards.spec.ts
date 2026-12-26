@@ -214,15 +214,10 @@ async function assertTilesCarryValues(page: Page, tiles: readonly string[]): Pro
   const broken: string[] = [];
 
   for (const label of tiles) {
-    // StatCard's root is a <div>, or a <button> when it is clickable. It holds
-    // `> div > span` for the label and `> p` for the value.
-    //
-    // `p.tabular-nums`, not `p`: a tile with a `delta` renders a SECOND <p> as a
-    // direct child, so a bare `> p` matched two elements and failed on the
-    // receptionist's "Pending Assignment" — which is a correct tile. Only the
-    // value carries `tabular-nums`.
+    // StatCard stacks the label and the number as sibling <span>s (#233). Only the
+    // number carries `tabular-nums`, so a `delta` beside it is not matched.
     const value = page.locator(
-      `:is(div,button):has(> div > span:text-is("${label}")) > p.tabular-nums`,
+      `span:has(> span:text-is("${label}")) > span.tabular-nums`,
     );
     await expect(value, `stat tile "${label}" should exist exactly once`).toHaveCount(1);
 
