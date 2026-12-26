@@ -35,13 +35,14 @@ and why the dashboard gates check the organisation as well as the role.
 | `/set-password` | Invite setup, `?token=<uuid>` — validated before the form renders |
 | `/forgot-password` · `/reset-password` · `/check-email` · `/password-success` | OTP reset flow (forgot → verify-otp → reset) |
 | `/access-request/respond` | Cross-org consent. `GET ?token=` is read-only; POST performs the decision (`accept` / `deny`) |
-| `/superadmin` | Superadmin dashboard — organisations, users, audit logs |
+| `/superadmin` | Superadmin dashboard — organisations (list, and an in-tab detail view: verification, org admins, staff by role, staff list; w2-k1), users, audit logs |
 | `/superadmin/signin` | **Superadmin portal.** Distinct from `/signin`, which cannot log staff in |
 | `/[slug]` | Org landing page, branded from `GET /org/by-slug/<slug>/` |
 | `/[slug]/signin` | **Org portal** — staff *and* patients of that organisation |
 | `/[slug]/doctor` · `nurse` · `receptionist` · `org-admin` | The four org-scoped staff dashboards |
 | `/patient` | **The patient dashboard — slug-less on purpose (FLAG-210).** A patient belongs to no organisation (`/auth/me/` returns `organization: null`, correctly: records move *with* the patient), so there is no slug to scope them to. `patient` is in `RESERVED_PATHS` so no org can shadow it |
 | `/[slug]/forgot-password` · `reset-password` · `check-email` · `password-success` | Org-scoped password flows |
+| `/change-password` | **Forced password change (FLAG-611).** Slug-less, for every role. Where a user the backend flags `force_password_change` is sent; guarded by middleware like a dashboard. After the change, `/auth/me/` decides which dashboard they go to. A signed-in user changes their password from **Change password** in the sidebar footer instead, on its own row beside Sign out (a panel, same form) |
 
 ⚠️ **`RESERVED_PATHS` (`src/lib/config.ts`) must stay in sync with `src/app/`.** `[slug]` is a
 catch-all at the root, so any new top-level route that is not reserved can be shadowed by an
@@ -96,6 +97,15 @@ same-origin, and the config is shared across three tiers that hit three differen
 A nurse reading a partial bed list has no way to tell it is partial, and concluding a bed is not
 there has clinical consequence. It cannot follow DRF's `next` (an absolute backend URL the browser
 may not call), so it derives the page count from `count` plus the size of page one.
+
+**Live updates (FLAG-073, `src/hooks/use-live-updates.ts`):** `DashboardShell` polls
+`GET /auth/me/updates/` every 30s for staff with an organisation, only while the tab is visible and
+never behind the small-screen gate. The response is counts plus a `changed_at`, no patient details.
+When `changed_at` moves, a context tick makes all three hooks above refetch silently (no loading
+state; a failure keeps what is shown). The counts become sidebar badges (`withLiveBadges`).
+⛔ Every request a timer causes is sent with `X-HC-Background: 1` (`dataGet(path, { background: true })`),
+forwarded by `/api/data` and `/api/auth/refresh`; the backend (FLAG-625) does not count it as
+activity. Drop that marker and an unattended tab keeps itself signed in and its doctor on duty.
 
 **Error handling.** `serverFetchResult()` returns a discriminated result — `no_token`,
 `unauthorized`, `forbidden`, `not_found`, `server`, `network`, `malformed` — and logs the status and
@@ -163,6 +173,14 @@ cookie. A Server Component cannot set cookies, so the gate could not repair this
 [FLAG-020](../CODEBASE_FLAGS.md).
 
 Patients reach `/patient` with no slug (#100) and can sign in for the first time.
+The server render fetches `/patients/me/dashboard/` and `/patients/me/` in parallel; the second carries `healthclouda_id`, shown in the welcome banner per the DASH-6 spec. Both fall back to a client fetch (AUTH-6) if the server render cannot read them.
+
+**One failure is not a deny (FLAG-611).** A user flagged `force_password_change` gets 403
+`FORCE_PASSWORD_CHANGE` from every endpoint except change-password, `/auth/me/` included. Read as a
+deny, it looped them through signin for ever. The gate now uses `serverFetchResult`, which carries the
+backend's error `code` (never the body), and sends exactly that 403 to `/change-password`. Everything
+else still fails closed. `client-api` does the same in the browser for a user flagged mid-session.
+
 ---
 
 ## 6. UI composition
@@ -176,7 +194,14 @@ DashboardShell            sidebar + header + content, and the small-screen gate
 
 Shared primitives in `src/components/ui/`: `DataTable`, `StatCard`, `Modal`, `SlidePanel`,
 `Toaster`, `EmptyState`, `ErrorState`, `Pagination`, `SearchInput`, `Avatar`, `StatusBadge`,
-`Shimmer`, `ConfirmDialog`, `FormField`, `Button`.
+`Shimmer`, `ConfirmDialog`, `FormField`, `Button`, `BrandLoader`.
+
+**Loading states (stand-up w2-k3).** A wait with no layout yet shows `BrandLoader`, the logo's cloud
+with a pulse sweeping along its heartbeat line: `src/app/loading.tsx` covers every page change, and
+`DashboardShell` shows the same loader, in the same place, until it has measured the viewport.
+A wait inside a layout (tables, stat cards, lists) shows `Shimmer` skeletons, which hold the layout
+so nothing jumps when the data lands. Both stop moving under `prefers-reduced-motion`; the rest of
+the app's animations do not yet (FLAG-251).
 
 **`SmallScreenGate` is a PHI control, not a layout preference.** Staff dashboards (DASH-1…5) must
 not render below 768px. It was `hidden md:flex` — pure CSS, so the dashboard still mounted, still
@@ -207,10 +232,14 @@ beta or production. Full posture and what is accepted in writing: [`SECURITY_BAS
 | Layer | Where |
 |---|---|
 | Unit + component (Vitest, jsdom) | `src/**/*.test.ts(x)` — **282 tests / 24 files** (2026-09-08) |
-| Browser (Playwright) | `e2e/`, including the design-fidelity harness in `e2e/design/` |
+| Browser (Playwright) | `e2e/`, including the pre-staging contract checks in `e2e/contract/` (`npm run test:contract`) |
 
-**T5 design harness coverage** (`e2e/design/`) — it signs in for real against `api-dev`, so a role is
-covered only where credentials exist:
+> 🗑️ **2026-11-21: the screenshot half of this harness was removed** (FLAG-235: its baselines drifted
+> daily with the clock, and the design exports it matched are built). The stat-tile and small-screen
+> checks moved to `e2e/contract/`. The table below is the history of the harness as it stood.
+
+**T5 design harness coverage** (formerly `e2e/design/`) — it signed in for real against `api-dev`, so a role was
+covered only where credentials existed:
 
 | Dashboard | Rendered | Note |
 |---|---|---|

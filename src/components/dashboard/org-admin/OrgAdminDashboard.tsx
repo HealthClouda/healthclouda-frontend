@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import { useDashboardPage } from '@/hooks/use-dashboard-page';
 import { DashboardShell, type NavItem } from '@/components/layout/DashboardShell';
 import { StatCard } from '@/components/dashboard/StatCard';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { SlidePanel } from '@/components/ui/SlidePanel';
 import { SearchInput } from '@/components/ui/SearchInput';
-import { FormField, formInputClass } from '@/components/ui/FormField';
+import { FormField, formInputClass, formFilterClass } from '@/components/ui/FormField';
 import { Button } from '@/components/ui/Button';
 import { useApi, apiAction, usePaginatedList } from '@/hooks/use-api';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
@@ -15,13 +16,16 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Avatar } from '@/components/ui/Avatar';
-import { formatDate, roleLabel, splitName, truncate } from '@/lib/utils';
+import { WardRotaPanel } from '@/components/dashboard/org-admin/WardRotaPanel';
+import { WardSetupPanel, type WardSetupTarget } from '@/components/dashboard/org-admin/WardSetupPanel';
+import { birthDateProblem, formatDate, roleLabel, splitName, todayLocal, truncate } from '@/lib/utils';
 import { ENDPOINTS } from '@/lib/config';
 import type { User } from '@/types/auth';
 import type {
-  OrgAdminStats, OrgStaffMember, StaffInviteInput, OrgPatientSummary, Ward, AccessRequest, Paginated,
-  OrgReferral, ReferralResponseInput,
+  OrgAdminStats, OrgStaffMember, StaffInviteInput, OrgPatientSummary, PatientIdentity, Ward, AccessRequest, Paginated,
+  OrgReferral, ReferralResponseInput, PatientMergeRequest,
 } from '@/types/dashboard';
+import { ClientApiError } from '@/lib/client-api';
 
 // ─── Icons ───────────────────────────────────────────────────────
 
@@ -33,8 +37,9 @@ function KeyIcon() { return <svg viewBox="0 0 24 24" fill="none" stroke="current
 function DocIcon() { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14,2 14,8 20,8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></svg>; }
 function RecordsIcon() { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>; }
 function SettingsIcon() { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>; }
-function PlusIcon() { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>; }
-function SendIcon() { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>; }
+function MergeIcon() { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M7 3v6a5 5 0 0 0 5 5h6" /><polyline points="15 11 19 14 15 17" /><path d="M17 3v2" /></svg>; }
+function PlusIcon() { return <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>; }
+function SendIcon() { return <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>; }
 
 // ─── Nav ─────────────────────────────────────────────────────────
 // Notifications/Settings are "Soon" — not built today (D2 scope is staff
@@ -44,6 +49,7 @@ const NAV: NavItem[] = [
   { id: 'overview',         label: 'Dashboard',       icon: <GridIcon />, section: 'Main' },
   { id: 'staff',            label: 'Staff',           icon: <UsersIcon /> },
   { id: 'patients',         label: 'Patients',        icon: <UserIcon /> },
+  { id: 'duplicates',       label: 'Duplicate Records', icon: <MergeIcon /> },
   { id: 'wards',            label: 'Wards & Beds',    icon: <BedIcon /> },
   { id: 'access-requests',  label: 'Access Requests', icon: <KeyIcon /> },
   { id: 'referrals',        label: 'Referrals',       icon: <DocIcon /> },
@@ -59,9 +65,9 @@ function OverviewPage({ stats, onNavigate }: { stats: OrgAdminStats | null; onNa
   const pending = accessData?.results ?? [];
 
   const columns: DataTableColumn<AccessRequest>[] = [
-    { key: 'patient', header: 'Patient', render: (ar) => <span className="text-[13px] font-semibold text-ink">{ar.patient_name ?? (ar.patient ? `${ar.patient.first_name} ${ar.patient.last_name}` : '—')}</span> },
-    { key: 'by', header: 'Requested By', render: (ar) => <span className="text-xs text-text-soft">{ar.staff_name ?? '—'}</span> },
-    { key: 'reason', header: 'Reason', className: 'max-w-xs', render: (ar) => <span className="text-xs text-text-soft">{truncate(ar.reason ?? '—', 50)}</span> },
+    { key: 'patient', header: 'Patient', render: (ar) => <span className="text-[13px] font-semibold text-ink">{ar.patient_name ?? (ar.patient ? `${ar.patient.first_name} ${ar.patient.last_name}` : '–')}</span> },
+    { key: 'by', header: 'Requested By', render: (ar) => <span className="text-xs text-text-soft">{ar.staff_name ?? '–'}</span> },
+    { key: 'reason', header: 'Reason', className: 'max-w-xs', render: (ar) => <span className="text-xs text-text-soft">{truncate(ar.reason ?? '–', 50)}</span> },
     { key: 'date', header: 'Date', className: 'whitespace-nowrap', render: (ar) => <span className="text-xs text-text-soft">{formatDate(ar.created_at)}</span> },
     { key: 'status', header: 'Status', render: (ar) => <StatusBadge status={ar.status} /> },
   ];
@@ -70,7 +76,7 @@ function OverviewPage({ stats, onNavigate }: { stats: OrgAdminStats | null; onNa
     <div className="space-y-4">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Fields captured live 2026-08-19. `total_patients` and
-            `active_episodes` were not in the payload and rendered '—' on every
+            `active_episodes` were not in the payload and rendered '–' on every
             load; `bed_occupancy` arrives as the string "2/7". */}
         <StatCard loading={!stats} label="Total Staff" value={stats?.total_staff} icon={<UsersIcon />} color="purple" />
         <StatCard loading={!stats} label="Active Patients" value={stats?.active_patients} icon={<UserIcon />} color="blue" />
@@ -159,9 +165,9 @@ function StaffPage() {
     { key: 'status', header: 'Status', render: (s) => <StatusBadge status={s.is_active ? 'ACTIVE' : 'INACTIVE'} /> },
     // Was: Duty (`is_on_duty`) and Joined (`date_joined`). Neither field is on
     // /org-admin/staff/, so Duty rendered nothing at all and Joined rendered
-    // '—' on every row. Replaced with `phone`, which the endpoint does return.
+    // '–' on every row. Replaced with `phone`, which the endpoint does return.
     // If on-duty status is wanted here it needs an `api-request`, not a column.
-    { key: 'phone', header: 'Phone', render: (s) => <span className="text-xs text-text-soft">{s.phone ?? '—'}</span> },
+    { key: 'phone', header: 'Phone', render: (s) => <span className="text-xs text-text-soft">{s.phone ?? '–'}</span> },
   ];
 
   return (
@@ -200,7 +206,7 @@ function StaffPage() {
         subtitle="Add a new staff member to your organisation"
         footer={
           <>
-            <Button variant="secondary" className="flex-1" onClick={() => setInvitePanel(false)} disabled={saving}>Cancel</Button>
+            <Button variant="secondary" onClick={() => setInvitePanel(false)} disabled={saving}>Cancel</Button>
             <Button className="flex-1 gap-1.5" onClick={submitInvite} loading={saving}>
               <SendIcon />
               Send Invitation
@@ -236,6 +242,7 @@ function StaffPage() {
 
 function PatientsPage() {
   const [search, setSearch] = useState('');
+  const [editing, setEditing] = useState<OrgPatientSummary | null>(null);
   const debouncedSearch = useDebouncedValue(search, 350);
   const endpoint = ENDPOINTS.ORG_ADMIN_PATIENTS + (debouncedSearch ? `?search=${encodeURIComponent(debouncedSearch)}` : '');
   const { items: patients, count, page, setPage, totalPages, loading, error, refetch } =
@@ -246,7 +253,7 @@ function PatientsPage() {
   // Columns match the CAPTURED payload (2026-08-19). The previous set was typed
   // as PatientSummary — the /doctor/patients/ shape — and read first_name,
   // last_name, email, phone_number, date_of_birth and created_at, none of which
-  // this endpoint returns. All 14 rows rendered blank names and '—' columns.
+  // this endpoint returns. All 14 rows rendered blank names and '–' columns.
   // healthclouda_id in particular was being returned and never shown, while the
   // search box invited people to search by it.
   const columns: DataTableColumn<OrgPatientSummary>[] = [
@@ -259,10 +266,19 @@ function PatientsPage() {
         </div>
       </div>
     ) },
-    { key: 'gender', header: 'Gender', render: (p) => <span className="text-xs text-text-soft">{p.gender ?? '—'}</span> },
-    { key: 'phone', header: 'Phone', render: (p) => <span className="text-xs text-text-soft">{p.phone ?? '—'}</span> },
-    { key: 'last_visit', header: 'Last Visit', className: 'whitespace-nowrap', render: (p) => <span className="text-xs text-text-soft">{p.last_visit ? formatDate(p.last_visit) : '—'}</span> },
-    { key: 'status', header: 'Status', render: (p) => (p.status ? <StatusBadge status={p.status} /> : <span className="text-xs text-text-soft">—</span>) },
+    { key: 'gender', header: 'Gender', render: (p) => <span className="text-xs text-text-soft">{p.gender ?? '–'}</span> },
+    { key: 'phone', header: 'Phone', render: (p) => <span className="text-xs text-text-soft">{p.phone ?? '–'}</span> },
+    { key: 'last_visit', header: 'Last Visit', className: 'whitespace-nowrap', render: (p) => <span className="text-xs text-text-soft">{p.last_visit ? formatDate(p.last_visit) : '–'}</span> },
+    { key: 'status', header: 'Status', render: (p) => (p.status ? <StatusBadge status={p.status} /> : <span className="text-xs text-text-soft">–</span>) },
+    { key: 'actions', header: '', className: 'text-right', render: (p) => (
+      <button
+        onClick={() => setEditing(p)}
+        aria-label={`Edit details for ${p.full_name}`}
+        className="text-xs font-semibold text-primary-dark hover:underline"
+      >
+        Edit
+      </button>
+    ) },
   ];
 
   return (
@@ -287,7 +303,143 @@ function PatientsPage() {
         totalCount={count}
         pageSize={20}
       />
+      {/* `key` remounts per patient so no half-edited form carries over. */}
+      <EditPatientPanel
+        key={editing?.id ?? 'none'}
+        patient={editing}
+        onClose={() => setEditing(null)}
+        onSaved={refetch}
+      />
     </div>
+  );
+}
+
+// ─── Edit a patient's identity (FLAG-058) ─────────────────────────
+//
+// Reception's completion form tells staff that once a record is complete only
+// an organisation administrator can change the name, date of birth or sex;
+// this is where they do it. PATCH /patients/{id}/ as ORG_ADMIN uses
+// PatientFullUpdateSerializer (backend source 2026-09-30 — the live schema
+// documents no request body for it). Only changed fields are sent.
+//
+// ⚠️ An edit here changes the record at every hospital that holds the patient:
+// FLAG-063. Built now on @Bastoh's call (30 Sep); the panel says so.
+
+const SEX_OPTIONS: Array<{ value: PatientIdentity['gender']; label: string }> = [
+  { value: '', label: 'Not recorded' }, { value: 'M', label: 'Male' }, { value: 'F', label: 'Female' }, { value: 'O', label: 'Other' },
+];
+
+interface IdentityForm { first_name: string; last_name: string; date_of_birth: string; gender: PatientIdentity['gender'] }
+
+function EditPatientPanel({ patient, onClose, onSaved }: {
+  patient: OrgPatientSummary | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { toast } = useToast();
+  const { data: detail, loading, error } =
+    useApi<PatientIdentity>(patient ? ENDPOINTS.PATIENT(patient.id) : null);
+  // The baseline is frozen when the form is prefilled (review of #174): useApi
+  // refetches in the background, and diffing against a fresher record would
+  // send the old values back over someone else's correction.
+  const [original, setOriginal] = useState<IdentityForm | null>(null);
+  const [form, setForm] = useState<IdentityForm | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  // Owner, 16 Nov: an identity correction needs the patient's consent. The
+  // admin confirms it here; the panel remounts per patient, so it never carries over.
+  const [consented, setConsented] = useState(false);
+  // Prefill once the record arrives (during render, not in an effect).
+  if (detail && !original) {
+    const snapshot: IdentityForm = {
+      first_name: detail.first_name.trim(), last_name: detail.last_name.trim(),
+      date_of_birth: detail.date_of_birth ?? '', gender: detail.gender ?? '',
+    };
+    setOriginal(snapshot);
+    setForm(snapshot);
+  }
+
+  const birthProblem = form && original ? birthDateProblem(form.date_of_birth, original.date_of_birth) : null;
+  const changes: Partial<Record<keyof IdentityForm, string | null>> = {};
+  if (form && original) {
+    if (form.first_name.trim() !== original.first_name) changes.first_name = form.first_name.trim();
+    if (form.last_name.trim() !== original.last_name) changes.last_name = form.last_name.trim();
+    if (form.date_of_birth !== original.date_of_birth) changes.date_of_birth = form.date_of_birth || null;
+    if (form.gender !== original.gender) changes.gender = form.gender;
+  }
+  const valid = !!form && form.first_name.trim() !== '' && form.last_name.trim() !== ''
+    && !birthProblem;
+  const canSave = valid && consented && Object.keys(changes).length > 0 && !saving;
+
+  async function save() {
+    if (!patient || !canSave) return;
+    setSaving(true);
+    setFormError(null);
+    try {
+      await apiAction(ENDPOINTS.PATIENT(patient.id), 'PATCH', changes);
+      toast.success(`Details updated for ${form!.first_name.trim()} ${form!.last_name.trim()}`);
+      onSaved();
+      onClose();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not save the changes');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <SlidePanel
+      open={!!patient}
+      onClose={onClose}
+      title="Edit patient details"
+      subtitle={patient ? `${patient.full_name} · ${patient.healthclouda_id}` : undefined}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button className="flex-1" onClick={save} loading={saving} disabled={!canSave}>Save changes</Button>
+        </>
+      }
+    >
+      <div className="flex gap-2.5 items-start bg-warning-bg border-[1.5px] border-warning/30 rounded-lg p-3.5 mb-5">
+        <p className="text-xs text-warning-strong leading-relaxed">
+          These details follow the patient: a change here applies at every hospital that holds this patient, not only
+          this clinic. Correct them only when you are sure, for example a walk-in whose real name is now known.
+        </p>
+      </div>
+      {loading && !form && <p className="text-sm text-text-soft">Loading the patient record…</p>}
+      {error && !form && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {form && (
+        <>
+          <FormField label="First name *">
+            <input className={formInputClass} maxLength={100} value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} />
+          </FormField>
+          <FormField label="Last name *">
+            <input className={formInputClass} maxLength={100} value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
+          </FormField>
+          <FormField label="Date of birth">
+            <input type="date" min="1900-01-01" max={todayLocal()} className={formInputClass} value={form.date_of_birth} onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })} />
+            {birthProblem && <span role="status" className="text-[11.5px] text-danger">{birthProblem}</span>}
+          </FormField>
+          <FormField label="Sex">
+            <select className={formInputClass} value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value as PatientIdentity['gender'] })}>
+              {SEX_OPTIONS.map((o) => <option key={o.value || 'none'} value={o.value}>{o.label}</option>)}
+            </select>
+          </FormField>
+          <label className="flex items-start gap-2 pt-1">
+            <input
+              type="checkbox"
+              checked={consented}
+              onChange={(e) => setConsented(e.target.checked)}
+              className="mt-0.5 rounded border-border text-primary focus:ring-primary/30"
+            />
+            <span className="text-xs text-text-soft">
+              The patient (or their guardian) has agreed to this correction.
+            </span>
+          </label>
+          {formError && <p role="alert" className="text-xs font-semibold text-danger">{formError}</p>}
+        </>
+      )}
+    </SlidePanel>
   );
 }
 
@@ -296,12 +448,22 @@ function PatientsPage() {
 function WardsPage() {
   const { data: wards, loading, error, refetch } = useApi<Ward[] | Paginated<Ward>>(ENDPOINTS.ORG_ADMIN_WARDS_OVERVIEW);
   const wardList = Array.isArray(wards) ? wards : wards?.results ?? [];
+  // Build 6 / FLAG-046 — which ward's rota is open in the side panel.
+  const [rotaFor, setRotaFor] = useState<{ id: string; name: string } | null>(null);
+  // FLAG-072: add, edit or delete a ward (and so its beds).
+  const [setupFor, setSetupFor] = useState<WardSetupTarget | null>(null);
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="font-body font-black text-[22px] text-ink">Wards & Beds</h2>
-        <p className="text-[13px] text-text-soft mt-0.5">Occupancy across every ward at this organisation</p>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h2 className="font-body font-black text-[22px] text-ink">Wards & Beds</h2>
+          <p className="text-[13px] text-text-soft mt-0.5">Occupancy across every ward at this organisation</p>
+        </div>
+        <Button onClick={() => setSetupFor({ kind: 'add' })} className="gap-1.5">
+          <PlusIcon />
+          Add ward
+        </Button>
       </div>
       {loading ? (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -310,7 +472,7 @@ function WardsPage() {
       ) : error ? (
         <ErrorState message={error} onRetry={refetch} />
       ) : !wardList.length ? (
-        <EmptyState title="No wards" description="No wards have been configured for this organisation." />
+        <EmptyState title="No wards yet" description="Add the first ward with the Add ward button. Its beds are created and numbered for you." />
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {wardList.map((ward) => {
@@ -339,11 +501,34 @@ function WardsPage() {
                   </div>
                   <p className="text-xs text-text-soft">{ward.total_beds} beds total</p>
                 </div>
+
+                {/* Build 6 / FLAG-046 — plan/edit which nurses are rostered
+                    on this ward and who is in charge. */}
+                <div className="mt-3 pt-3 border-t border-border flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRotaFor({ id: ward.id, name: ward.name })}
+                    className="text-[11.5px] font-semibold text-primary hover:underline"
+                  >
+                    Manage rota
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSetupFor({ kind: 'edit', id: ward.id, name: ward.name })}
+                    aria-label={`Edit ${ward.name}`}
+                    className="text-[11.5px] font-semibold text-text-soft hover:text-ink hover:underline"
+                  >
+                    Edit
+                  </button>
+                </div>
               </div>
             );
           })}
         </div>
       )}
+
+      <WardRotaPanel ward={rotaFor} onClose={() => setRotaFor(null)} />
+      <WardSetupPanel target={setupFor} onClose={() => setSetupFor(null)} onSaved={refetch} />
     </div>
   );
 }
@@ -363,9 +548,9 @@ function AccessRequestsPage() {
     usePaginatedList<AccessRequest>(endpoint);
 
   const columns: DataTableColumn<AccessRequest>[] = [
-    { key: 'patient', header: 'Patient', render: (ar) => <span className="text-[13px] font-semibold text-ink">{ar.patient_name ?? (ar.patient ? `${ar.patient.first_name} ${ar.patient.last_name}` : '—')}</span> },
-    { key: 'by', header: 'Requested By', render: (ar) => <span className="text-xs text-text-soft">{ar.staff_name ?? '—'}</span> },
-    { key: 'reason', header: 'Reason', className: 'max-w-xs', render: (ar) => <span className="text-xs text-text-soft">{truncate(ar.reason ?? '—', 50)}</span> },
+    { key: 'patient', header: 'Patient', render: (ar) => <span className="text-[13px] font-semibold text-ink">{ar.patient_name ?? (ar.patient ? `${ar.patient.first_name} ${ar.patient.last_name}` : '–')}</span> },
+    { key: 'by', header: 'Requested By', render: (ar) => <span className="text-xs text-text-soft">{ar.staff_name ?? '–'}</span> },
+    { key: 'reason', header: 'Reason', className: 'max-w-xs', render: (ar) => <span className="text-xs text-text-soft">{truncate(ar.reason ?? '–', 50)}</span> },
     { key: 'date', header: 'Date', className: 'whitespace-nowrap', render: (ar) => <span className="text-xs text-text-soft">{formatDate(ar.created_at)}</span> },
     { key: 'status', header: 'Status', render: (ar) => <StatusBadge status={ar.status} /> },
   ];
@@ -388,7 +573,7 @@ function AccessRequestsPage() {
         emptyTitle="No access requests"
         emptyDescription="Patient data access requests will appear here."
         toolbar={
-          <select aria-label="Filter by request status" className={`${formInputClass} h-9 w-auto`} value={status} onChange={(e) => setStatus(e.target.value)}>
+          <select aria-label="Filter by request status" className={`${formFilterClass} w-auto`} value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">All statuses</option>
             <option value="PENDING">Pending</option>
             <option value="APPROVED">Approved</option>
@@ -491,7 +676,7 @@ function ReferralsPage() {
       key: 'from', header: 'Referred by',
       render: (r) => (
         <div>
-          <div className="text-xs text-ink">{r.from_organization?.name ?? '—'}</div>
+          <div className="text-xs text-ink">{r.from_organization?.name ?? '–'}</div>
           {r.referring_doctor && (
             <div className="text-[11px] text-text-soft">
               Dr. {r.referring_doctor.full_name ?? `${r.referring_doctor.first_name} ${r.referring_doctor.last_name}`}
@@ -500,7 +685,7 @@ function ReferralsPage() {
         </div>
       ),
     },
-    { key: 'reason', header: 'Reason', render: (r) => <span className="text-xs text-text-soft">{truncate(r.reason ?? '—', 40)}</span> },
+    { key: 'reason', header: 'Reason', render: (r) => <span className="text-xs text-text-soft">{truncate(r.reason ?? '–', 40)}</span> },
     {
       key: 'urgency', header: 'Urgency',
       // urgency_display is prose ("Semi-Urgent - assessment within days to
@@ -508,7 +693,7 @@ function ReferralsPage() {
       // the full wording kept as the tooltip.
       render: (r) => (
         <span title={r.urgency_display} className="text-xs font-medium text-ink">
-          {r.urgency ? r.urgency.replace(/_/g, ' ').toLowerCase() : '—'}
+          {r.urgency ? r.urgency.replace(/_/g, ' ').toLowerCase() : '–'}
         </span>
       ),
     },
@@ -531,7 +716,7 @@ function ReferralsPage() {
             </button>
           </div>
         ) : (
-          <span className="text-[11.5px] text-text-soft block text-right">{r.status_display ?? '—'}</span>
+          <span className="text-[11.5px] text-text-soft block text-right">{r.status_display ?? '–'}</span>
         )
       ),
     },
@@ -545,7 +730,7 @@ function ReferralsPage() {
         <h2 className="text-base font-semibold text-ink">Incoming referrals</h2>
         <p className="text-sm text-text-soft mt-0.5">
           Referrals sent to this organisation. Accepting or declining is an organisation admin
-          decision — a doctor cannot respond on the organisation&apos;s behalf.
+          decision. A doctor cannot respond on the organisation&apos;s behalf.
         </p>
       </div>
 
@@ -632,12 +817,331 @@ function ReferralsPage() {
   );
 }
 
+// ─── Duplicate records (build 2 PR B — backend FLAG-373) ──────────
+
+/**
+ * The duplicate-patient merge queue.
+ *
+ * 🧭 The owner's model (2026-09-16, backend issue #210 Q4): reception FLAGS a
+ * suspected duplicate, an ORG_ADMIN CONFIRMS it, clinical rows move, **the
+ * audit trail is never rewritten** (the merge is logged as its own event), it
+ * is UNDOABLE, and it is refused and ESCALATED to a superadmin when either
+ * record has history at another hospital.
+ *
+ * 🪤 Two things this screen must not get wrong, both of which are easy to:
+ *
+ *  1. **ESCALATED is not "pending, but louder".** Once a merge escalates, the
+ *     backend refuses an org admin's confirm outright (409, `_require_admin`
+ *     passes but `confirm_merge` rejects a non-superadmin on an ESCALATED
+ *     row). Offering a Confirm button there would be offering a button that
+ *     cannot work — so the row shows the escalation note and a Reject, which
+ *     IS still permitted (`reject_merge` accepts FLAGGED and ESCALATED).
+ *
+ *  2. **The escalation arrives as a FAILED request.** Confirming a merge whose
+ *     records turn out to have history elsewhere returns **409**, and the body
+ *     carries both the updated record and the reason. So the escalation is a
+ *     real outcome to show calmly, not an error to apologise for: the flag has
+ *     moved to ESCALATED server-side and a superadmin has been notified.
+ *     Treating it as a generic failure would tell the admin nothing happened
+ *     when in fact the queue changed under them.
+ *
+ *     ⚠️ **But not every 409 on confirm is that one** (FLAG-244). `confirm`
+ *     answers 409 for three refusals (`merge_views.py:186-204`):
+ *     `MergeHistoryElsewhere` (escalated, superadmin notified, body is the
+ *     serialized record with `status: 'ESCALATED'`), `MergeAlreadyResolved`
+ *     (a colleague got there first; nothing happened) and
+ *     `MergeClinicalConflict` (refused; a clinician has to settle it). Only
+ *     the first may be called an escalation, and the body's `status` is the
+ *     discriminator. The other two are shown as a plain refusal in the
+ *     backend's own words, never under the escalation heading.
+ */
+
+// Only a FLAGGED row can be confirmed by this dashboard's audience; only a
+// MERGED one can be undone. Derived from the backend's own guards rather than
+// re-stated as a list of "actionable" statuses, so a status added later fails
+// closed (no buttons) instead of silently offering the wrong one.
+const canConfirm = (m: PatientMergeRequest) => m.status === 'FLAGGED';
+const canReject = (m: PatientMergeRequest) => m.status === 'FLAGGED' || m.status === 'ESCALATED';
+const canUndo = (m: PatientMergeRequest) => m.status === 'MERGED';
+
+function rowsMovedSummary(rowsMoved: Record<string, number> | undefined): string {
+  const entries = Object.entries(rowsMoved ?? {});
+  if (!entries.length) return 'no rows needed moving';
+  const total = entries.reduce((sum, [, n]) => sum + n, 0);
+  return `${total} ${total === 1 ? 'row' : 'rows'} across ${entries.length} ${entries.length === 1 ? 'table' : 'tables'}`;
+}
+
+function DuplicateRecordsPage() {
+  // FLAG-047: the status filter is the server's. Backend #237 (FLAG-613,
+  // closing #225) made `?status=` a real, published filter — until then it was
+  // dropped silently and this screen filtered only the page in hand. Filtering
+  // server-side means `count` and the pages are the filtered queue's.
+  const [status, setStatus] = useState('');
+  const { items: merges, count, page, setPage, totalPages, loading, error, refetch } =
+    usePaginatedList<PatientMergeRequest>(
+      status
+        ? `${ENDPOINTS.PATIENT_MERGE_REQUESTS}?status=${encodeURIComponent(status)}`
+        : ENDPOINTS.PATIENT_MERGE_REQUESTS,
+    );
+  const { toast } = useToast();
+
+  const [acting, setActing] = useState<{ merge: PatientMergeRequest; action: 'confirm' | 'reject' | 'undo' } | null>(null);
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  // What a 409 on confirm turned out to mean — see the docstring. An
+  // escalation is an OUTCOME (the flag moved, a superadmin was told); a
+  // refusal is the backend declining with nothing moved. Both end the
+  // action, but only one may be called an escalation.
+  const [outcome, setOutcome] = useState<{ kind: 'escalated' | 'refused'; message: string } | null>(null);
+
+  function open(merge: PatientMergeRequest, action: 'confirm' | 'reject' | 'undo') {
+    setNote('');
+    setOutcome(null);
+    setActing({ merge, action });
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!acting || saving) return;
+    const { merge, action } = acting;
+    if (action === 'reject' && !note.trim()) return;
+    setSaving(true);
+    setOutcome(null);
+    try {
+      if (action === 'confirm') {
+        const res = (await apiAction(ENDPOINTS.PATIENT_MERGE_CONFIRM(merge.id), 'POST')) as PatientMergeRequest;
+        toast.success(`Records merged: ${rowsMovedSummary(res?.rows_moved)} moved to ${merge.survivor_name}`);
+      } else if (action === 'reject') {
+        await apiAction(ENDPOINTS.PATIENT_MERGE_REJECT(merge.id), 'POST', { resolution_note: note.trim() });
+        toast.success('Closed: recorded as two different people');
+      } else {
+        await apiAction(ENDPOINTS.PATIENT_MERGE_UNDO(merge.id), 'POST');
+        toast.success(`Merge reversed. ${merge.duplicate_name}'s record is visible again.`);
+      }
+      setActing(null);
+      refetch();
+    } catch (err) {
+      // A 409 on confirm is one of three refusals (FLAG-244). Only the body
+      // of `MergeHistoryElsewhere` is the serialized record, now ESCALATED —
+      // that is the discriminator, not the status code. Either way the row
+      // this admin was looking at is stale (escalated, or already resolved by
+      // someone else), so refetch.
+      if (err instanceof ClientApiError && err.status === 409 && action === 'confirm') {
+        const body = err.data as { error?: string; resolution_note?: string; status?: string } | null;
+        if (body?.status === 'ESCALATED') {
+          setOutcome({ kind: 'escalated', message: body.resolution_note || body.error || err.message });
+        } else {
+          setOutcome({ kind: 'refused', message: body?.error || err.message });
+        }
+        refetch();
+      } else {
+        toast.error(err instanceof Error ? err.message : 'Could not complete that');
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const columns: DataTableColumn<PatientMergeRequest>[] = [
+    {
+      key: 'records', header: 'Records',
+      render: (m) => (
+        <div>
+          {/* Direction matters and is not recoverable from two names side by
+              side: one record is hidden and the other keeps its identity. */}
+          <div className="text-[13px] font-semibold text-ink">{m.survivor_name || '–'}</div>
+          <div className="text-[11px] text-text-soft">
+            absorbs <span className="font-medium">{m.duplicate_name || '–'}</span>
+          </div>
+        </div>
+      ),
+    },
+    { key: 'reason', header: 'Why', className: 'max-w-xs', render: (m) => <span className="text-xs text-text-soft">{truncate(m.reason || '–', 60)}</span> },
+    { key: 'status', header: 'Status', render: (m) => <StatusBadge status={m.status} /> },
+    { key: 'raised', header: 'Raised', className: 'whitespace-nowrap', render: (m) => <span className="text-xs text-text-soft">{formatDate(m.created_at)}</span> },
+    {
+      key: 'actions', header: '',
+      render: (m) => (
+        <div className="flex gap-1.5 justify-end">
+          {canConfirm(m) && (
+            <button onClick={() => open(m, 'confirm')}
+              aria-label={`Confirm merging ${m.duplicate_name} into ${m.survivor_name}`}
+              className="px-2.5 py-1 text-[11.5px] font-semibold rounded-md bg-primary-dark text-white hover:opacity-90 transition-opacity">
+              Confirm
+            </button>
+          )}
+          {canReject(m) && (
+            <button onClick={() => open(m, 'reject')}
+              aria-label={`Reject the merge of ${m.duplicate_name} into ${m.survivor_name}`}
+              className="px-2.5 py-1 text-[11.5px] font-semibold rounded-md border border-border text-text-soft hover:text-ink transition-colors">
+              Not a duplicate
+            </button>
+          )}
+          {canUndo(m) && (
+            <button onClick={() => open(m, 'undo')}
+              aria-label={`Undo the merge of ${m.duplicate_name} into ${m.survivor_name}`}
+              className="px-2.5 py-1 text-[11.5px] font-semibold rounded-md border border-border text-text-soft hover:text-ink transition-colors">
+              Undo
+            </button>
+          )}
+          {!canConfirm(m) && !canReject(m) && !canUndo(m) && (
+            <span className="text-[11.5px] text-text-soft">–</span>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  const action = acting?.action;
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h2 className="text-base font-semibold text-ink">Duplicate records</h2>
+        <p className="text-sm text-text-soft mt-0.5">
+          The front desk flags two records that look like the same person; an administrator decides.
+          Merging moves the clinical records onto the surviving patient and hides the other. It never
+          rewrites the audit trail, and it can be undone.
+        </p>
+      </div>
+
+      {/* Escalations are the one status that needs explaining where it is
+          read, not in a tooltip: nothing on this screen can move them on. */}
+      <p className="text-xs text-text-soft bg-chip rounded-lg px-3 py-2">
+        A merge is escalated automatically when either record has history at another hospital. One
+        hospital does not get to rewrite a record another hospital also holds, so a superadmin carries
+        those out. You can still close one as &quot;not a duplicate&quot;.
+      </p>
+
+      <DataTable
+        columns={columns}
+        data={merges}
+        getRowKey={(m) => m.id}
+        loading={loading}
+        error={error}
+        onRetry={refetch}
+        emptyTitle={status ? 'No records with this status' : 'No duplicate records flagged'}
+        emptyDescription={status
+          ? 'Choose "All statuses" to see the whole queue.'
+          : 'When the front desk flags two records as the same person, they appear here.'}
+        toolbar={
+          <select aria-label="Filter by merge status" className={`${formFilterClass} w-auto`} value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">All statuses</option>
+            <option value="FLAGGED">Flagged</option>
+            <option value="ESCALATED">Escalated</option>
+            <option value="MERGED">Merged</option>
+            <option value="REJECTED">Rejected</option>
+            <option value="UNDONE">Undone</option>
+          </select>
+        }
+        page={page}
+        totalPages={totalPages}
+        onPageChange={setPage}
+        totalCount={count}
+        pageSize={20}
+      />
+
+      <SlidePanel
+        open={!!acting}
+        onClose={() => setActing(null)}
+        title={
+          action === 'confirm' ? 'Merge these records'
+            : action === 'reject' ? 'Close without merging'
+            : 'Undo this merge'
+        }
+        subtitle={acting ? `${acting.merge.duplicate_name} → ${acting.merge.survivor_name}` : undefined}
+        footer={
+          <div className="flex gap-2 justify-end">
+            <button type="button" onClick={() => setActing(null)} className="px-4 py-2 text-sm font-medium text-text-soft hover:text-ink">
+              {outcome ? 'Close' : 'Cancel'}
+            </button>
+            {!outcome && (
+              <Button type="submit" form="merge-action" disabled={saving || (action === 'reject' && !note.trim())}>
+                {saving ? 'Working…'
+                  : action === 'confirm' ? 'Merge records'
+                  : action === 'reject' ? 'Not a duplicate'
+                  : 'Undo merge'}
+              </Button>
+            )}
+          </div>
+        }
+      >
+        <form id="merge-action" onSubmit={submit} className="space-y-4">
+          {outcome?.kind === 'escalated' ? (
+            // Not an error state: the flag HAS moved to ESCALATED and a
+            // superadmin has been told. Said plainly, in the backend's words.
+            <div role="status" className="rounded-lg border border-warning/30 bg-warning-bg px-3 py-2.5 space-y-1.5">
+              <p className="text-xs font-semibold text-warning-strong">Escalated to a superadmin</p>
+              <p className="text-[11.5px] text-text-soft">{outcome.message}</p>
+            </div>
+          ) : outcome?.kind === 'refused' ? (
+            // Already resolved by a colleague, or a clinical conflict. Nothing
+            // moved and nobody else was told — so no escalation heading.
+            <div role="alert" className="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2.5 space-y-1.5">
+              <p className="text-xs font-semibold text-danger">Not merged</p>
+              <p className="text-[11.5px] text-text-soft">{outcome.message}</p>
+            </div>
+          ) : (
+            <>
+              <div className="rounded-lg bg-chip px-3 py-2.5 space-y-1">
+                <p className="text-[11px] text-text-soft">Flagged because</p>
+                <p className="text-[13px] text-ink">{acting?.merge.reason || '–'}</p>
+              </div>
+
+              {action === 'confirm' && (
+                <div className="space-y-2 text-[12.5px] text-text-soft">
+                  <p className="text-ink font-semibold text-[13px]">What this does</p>
+                  <ul className="list-disc pl-4 space-y-1">
+                    <li>
+                      Every clinical record moves onto <span className="font-semibold text-ink">{acting?.merge.survivor_name}</span>:
+                      episodes, admissions, prescriptions, appointments, the lot.
+                    </li>
+                    <li>
+                      <span className="font-semibold text-ink">{acting?.merge.duplicate_name}</span>&apos;s record is hidden and points at
+                      the surviving one. Nothing is deleted.
+                    </li>
+                    <li>The audit trail is left exactly as it was. The merge is recorded as its own event.</li>
+                    <li>You can undo this afterwards.</li>
+                  </ul>
+                </div>
+              )}
+
+              {action === 'undo' && (
+                <p className="text-[12.5px] text-text-soft">
+                  Every row this merge moved goes back to <span className="font-semibold text-ink">{acting?.merge.duplicate_name}</span>,
+                  and the hidden record becomes visible again. Records that arrived after the merge stay where they are.
+                </p>
+              )}
+
+              {action === 'reject' && (
+                <FormField label="Why these are different people *">
+                  <textarea
+                    required
+                    rows={3}
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    className={`${formInputClass} h-auto py-2.5`}
+                  />
+                  <p className="mt-1 text-xs text-text-soft">
+                    Kept on the record so the same pair is not raised again next week.
+                  </p>
+                </FormField>
+              )}
+            </>
+          )}
+        </form>
+      </SlidePanel>
+    </div>
+  );
+}
+
 // ─── Main export ──────────────────────────────────────────────────
 
 const PAGE_TITLES: Record<string, string> = {
   overview: 'Dashboard',
   staff: 'Staff',
   patients: 'Patients',
+  duplicates: 'Duplicate Records',
   wards: 'Wards & Beds',
   'access-requests': 'Access Requests',
   referrals: 'Referrals',
@@ -650,7 +1154,7 @@ interface Props {
 }
 
 export function OrgAdminDashboard({ user, initialStats, slug: _slug }: Props) {
-  const [page, setPage] = useState('overview');
+  const [page, setPage] = useDashboardPage(NAV);
   // AUTH-6: server render can't refresh an expired session — fall back to a
   // client-side stats fetch instead of shimmering forever.
   const { data: fetchedStats } = useApi<OrgAdminStats>(initialStats ? null : ENDPOINTS.ORG_ADMIN_STATS);
@@ -668,6 +1172,7 @@ export function OrgAdminDashboard({ user, initialStats, slug: _slug }: Props) {
       {page === 'overview'        && <OverviewPage stats={stats} onNavigate={setPage} />}
       {page === 'staff'           && <StaffPage />}
       {page === 'patients'        && <PatientsPage />}
+      {page === 'duplicates'      && <DuplicateRecordsPage />}
       {page === 'wards'           && <WardsPage />}
       {page === 'access-requests' && <AccessRequestsPage />}
       {page === 'referrals'       && <ReferralsPage />}

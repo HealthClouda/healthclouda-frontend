@@ -1,6 +1,14 @@
+/**
+ * What an empty value shows: an en dash (FLAG-071, no em dashes on screen).
+ * Defined once so tests that detect "a tile or cell rendered nothing" match
+ * the real placeholder. When they each hard-coded it, moving it from an em
+ * dash to an en dash silently stopped four of them from ever failing.
+ */
+export const EMPTY_VALUE = '–';
+
 // Date / time
 export function formatDate(iso: string | null | undefined): string {
-  if (!iso) return '—';
+  if (!iso) return EMPTY_VALUE;
   return new Date(iso).toLocaleDateString('en-GB', {
     day: '2-digit',
     month: 'short',
@@ -9,7 +17,7 @@ export function formatDate(iso: string | null | undefined): string {
 }
 
 export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—';
+  if (!iso) return EMPTY_VALUE;
   return new Date(iso).toLocaleString('en-GB', {
     day: '2-digit',
     month: 'short',
@@ -19,8 +27,25 @@ export function formatDateTime(iso: string | null | undefined): string {
   });
 }
 
+// FLAG-046 (ward rota, build 6) — the same lesson FLAG-242 already paid for in
+// `DischargePanel.tsx`'s `toDischargePayloadValue`: a `datetime-local` input's
+// value ("2026-09-17T19:00") carries no timezone. The backend runs
+// `TIME_ZONE='UTC'`, `USE_TZ=True`, so sending that raw string lets DRF assume
+// the SERVER's zone, not the browser's — a shift typed as 19:00 in Lagos
+// (WAT, UTC+1) would be stored as 19:00 UTC, i.e. 20:00 local, and shifts are
+// kept as HISTORY, so a wrong instant here never self-corrects.
+//
+// `new Date(value)` parses a zone-less "YYYY-MM-DDTHH:mm" string as LOCAL
+// time (standard JS date-string parsing, not a browser quirk), so
+// `.toISOString()` converts it to the correct UTC instant with an explicit
+// `Z` offset — exactly what DRF's `DateTimeField` needs to stop guessing.
+export function localDateTimeToISOString(value: string): string {
+  const asDate = new Date(value);
+  return Number.isNaN(asDate.getTime()) ? value : asDate.toISOString();
+}
+
 export function formatTime(iso: string | null | undefined): string {
-  if (!iso) return '—';
+  if (!iso) return EMPTY_VALUE;
   return new Date(iso).toLocaleTimeString('en-GB', {
     hour: '2-digit',
     minute: '2-digit',
@@ -39,9 +64,9 @@ export function formatTime(iso: string | null | undefined): string {
 export function personName(
   p?: { first_name?: string; last_name?: string } | null,
 ): string {
-  if (!p) return '—';
+  if (!p) return EMPTY_VALUE;
   const full = `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim();
-  return full || '—';
+  return full || EMPTY_VALUE;
 }
 
 /**
@@ -66,7 +91,7 @@ export function isToday(iso: string | null | undefined): boolean {
 }
 
 export function timeAgo(iso: string | null | undefined): string {
-  if (!iso) return '—';
+  if (!iso) return EMPTY_VALUE;
   const diff = Date.now() - new Date(iso).getTime();
   const mins = Math.floor(diff / 60_000);
   if (mins < 1) return 'just now';
@@ -144,7 +169,46 @@ const ROLE_ALIASES: Record<string, string> = {
   superadmin: 'SUPERADMIN',
 };
 
+/** The canonical uppercase role for any spelling the two endpoints use. */
+export function canonicalRole(role: string): string {
+  return ROLE_ALIASES[role.toLowerCase()] ?? role;
+}
+
 export function roleLabel(role: string): string {
-  const canonical = ROLE_ALIASES[role.toLowerCase()] ?? role;
+  const canonical = canonicalRole(role);
   return ROLE_LABELS[canonical] ?? role;
+}
+
+/**
+ * Strips the backend's trailing "Resend with <field>=true …" sentence before
+ * a warning reaches a clinician. It is an API instruction: they have a
+ * button, they are not composing a request by hand, and reading them a
+ * parameter name is noise mid-shift.
+ *
+ * (It was also *wrong* on the emergency route until backend #221 — FLAG-601:
+ * the on-duty refusal named `attending_doctor_override`, a field that route
+ * did not declare. It declares it now; see EmergencyAdmitForm and
+ * HandOverPanel.) Display-only — branch logic reads `details`, never this
+ * text.
+ */
+export function withoutResendInstruction(message: string): string {
+  return message.replace(/\s*Resend with \S+=true[^.]*\.\s*$/, '').trim() || message;
+}
+
+/** Today as `YYYY-MM-DD` here, not in UTC: in Lagos toISOString() is still yesterday until 01:00. */
+export function todayLocal(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Why a corrected date of birth cannot be saved, or null. A date input reports ''
+ * while it is half typed, so a recorded date is never saved as blank, and a
+ * two-digit year arrives as the year 0090.
+ */
+export function birthDateProblem(value: string, recorded: string): string | null {
+  if (!value) return recorded ? 'Enter the full date of birth.' : null;
+  if (value < '1900-01-01') return 'Enter the year in full, for example 1990.';
+  if (value > todayLocal()) return 'The date of birth cannot be in the future.';
+  return null;
 }

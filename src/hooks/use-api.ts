@@ -1,35 +1,111 @@
 'use client';
-import { useState, useEffect, useCallback } from 'react';
-import { dataGet, dataAction } from '@/lib/client-api';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { dataGet, dataAction, ClientApiError } from '@/lib/client-api';
+import { LIVE_POLL_MS, useLiveTick } from './use-live-updates';
 import type { Paginated } from '@/types/dashboard';
 
 export interface ApiState<T> {
   data: T | null;
   loading: boolean;
   error: string | null;
+  /** HTTP status of the failed load, when it had one. */
+  errorStatus?: number | null;
   refetch: () => void;
 }
 
-export function useApi<T>(path: string | null): ApiState<T> {
+/**
+ * Goes up every 30s while the tab is visible, and at once when it is shown again.
+ * For pages the staff live poll does not serve (superadmin has no organisation).
+ */
+function usePollTick(enabled: boolean): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    const bump = () => { if (document.visibilityState === 'visible') setTick((n) => n + 1); };
+    const timer = setInterval(bump, LIVE_POLL_MS);
+    document.addEventListener('visibilitychange', bump);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', bump);
+    };
+  }, [enabled]);
+  return tick;
+}
+
+/**
+ * `poll`: also refetch every 30s, in the background, with no live poll behind it.
+ * Only for count endpoints the backend audits as background: a polled list would
+ * fill the audit log with reads nobody made.
+ * `signal`: refetch in the background whenever this number changes.
+ */
+export function useApi<T>(
+  path: string | null,
+  { poll = false, signal = 0 }: { poll?: boolean; signal?: number } = {},
+): ApiState<T> {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(!!path);
   const [error, setError] = useState<string | null>(null);
+  // HTTP status of the failed load, if it had one: lets a pager tell a page
+  // that no longer exists (404) from any other failure (group 5).
+  // Tied to the path that failed: after the path changes, an old status must not
+  // count for the new one before its fetch runs (review of #239).
+  const [failed, setFailed] = useState<{ path: string; status: number } | null>(null);
+  const errorStatus = failed && failed.path === path ? failed.status : null;
+
+  // FLAG-073 (#188 review): counts the loads a person or the page asked for.
+  // A load only lands if no newer one has started since, so a background
+  // refetch already in flight when someone saves and refetches can never put
+  // the pre-save snapshot back on screen.
+  const foregroundSeq = useRef(0);
 
   const fetchData = useCallback(async () => {
+    const seq = ++foregroundSeq.current;
     if (!path) { setLoading(false); return; }
     setLoading(true);
     setError(null);
+    setFailed(null);
     try {
-      setData(await dataGet<T>(path));
+      const fresh = await dataGet<T>(path);
+      if (seq === foregroundSeq.current) setData(fresh);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load');
+      if (seq === foregroundSeq.current) {
+        setError(e instanceof Error ? e.message : 'Failed to load');
+        setFailed(e instanceof ClientApiError ? { path, status: e.status } : null);
+      }
     } finally {
-      setLoading(false);
+      if (seq === foregroundSeq.current) setLoading(false);
     }
   }, [path]);
 
   useEffect(() => { void fetchData(); }, [fetchData]);
-  return { data, loading, error, refetch: fetchData };
+
+  // FLAG-073 — live updates. When the organisation's data changes, refetch in
+  // the background: no loading state (the list stays on screen instead of
+  // flashing a skeleton every 30s), and a failure keeps what is already shown
+  // rather than replacing it with an error nobody asked for. Marked background
+  // so it never counts as the person being active.
+  const tick = useLiveTick() + usePollTick(poll && !!path) + signal;
+  const lastTick = useRef(tick);
+  useEffect(() => {
+    if (tick === lastTick.current) return;
+    lastTick.current = tick;
+    if (!path) return;
+    let cancelled = false;
+    const startedAfter = foregroundSeq.current;
+    dataGet<T>(path, { background: true })
+      .then((fresh) => {
+        // Superseded: an ordinary load started after this one did.
+        if (cancelled || foregroundSeq.current !== startedAfter) return;
+        setData(fresh);
+        setError(null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [tick, path]);
+
+  return { data, loading, error, errorStatus, refetch: fetchData };
 }
 
 /**
@@ -66,21 +142,53 @@ export function useAllPages<T>(endpoint: string | null, maxPages = 50): ApiState
   const [error, setError] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
 
-  const refetch = useCallback(() => setReloads((n) => n + 1), []);
+  // FLAG-073 (#188 review): a person's refetch is never run silently, even
+  // when a live tick lands in the same render; its error must show.
+  const forceForeground = useRef(false);
+  const refetch = useCallback(() => {
+    forceForeground.current = true;
+    setReloads((n) => n + 1);
+  }, []);
+
+  // FLAG-073 — a live update reloads silently (see `useApi`): no loading
+  // state, background-marked requests, and a failure keeps the current list.
+  const tick = useLiveTick();
+  const lastTick = useRef(tick);
+  const silent = useRef(false);
+  // True while an ordinary (loading-state) load is in flight. A live tick that
+  // cancels one must finish its job and clear `loading`, or the page sits on
+  // its skeleton for good (#188 review: every later tick is silent too).
+  const foregroundPending = useRef(false);
+  useEffect(() => {
+    if (tick === lastTick.current) return;
+    lastTick.current = tick;
+    silent.current = true;
+    setReloads((n) => n + 1);
+  }, [tick]);
 
   useEffect(() => {
     if (!endpoint) {
+      foregroundPending.current = false;
       setData(null);
       setLoading(false);
       return;
     }
     let cancelled = false;
+    const isSilent = silent.current && !forceForeground.current && !foregroundPending.current;
+    silent.current = false;
+    forceForeground.current = false;
+    if (!isSilent) foregroundPending.current = true;
+    const opts = isSilent ? { background: true } : undefined;
+    const get = (path: string) =>
+      opts ? dataGet<Paginated<T> | T[]>(path, opts) : dataGet<Paginated<T> | T[]>(path);
 
     void (async () => {
-      setLoading(true);
-      setError(null);
+      if (!isSilent) {
+        setLoading(true);
+        setError(null);
+      }
       try {
-        const first = await dataGet<Paginated<T> | T[]>(endpoint);
+        const first = await get(endpoint);
         if (cancelled) return;
 
         // Tolerate hand-rolled APIViews that return a bare array.
@@ -101,7 +209,7 @@ export function useAllPages<T>(endpoint: string | null, maxPages = 50): ApiState
         if (totalPages > maxPages) {
           setError(
             `This list has ${count} items, more than this view can load at once. ` +
-              'Showing nothing rather than a partial list — please report this.',
+              'Showing nothing rather than a partial list. Please report this.',
           );
           setData(null);
           return;
@@ -110,7 +218,7 @@ export function useAllPages<T>(endpoint: string | null, maxPages = 50): ApiState
         const sep = endpoint.includes('?') ? '&' : '?';
         const rest = await Promise.all(
           Array.from({ length: totalPages - 1 }, (_, i) =>
-            dataGet<Paginated<T> | T[]>(`${endpoint}${sep}page=${i + 2}`),
+            get(`${endpoint}${sep}page=${i + 2}`),
           ),
         );
         if (cancelled) return;
@@ -120,10 +228,13 @@ export function useAllPages<T>(endpoint: string | null, maxPages = 50): ApiState
           ...rest.flatMap((r) => (Array.isArray(r) ? r : r.results ?? [])),
         ]);
       } catch (e) {
-        if (cancelled) return;
+        if (cancelled || isSilent) return;
         setError(e instanceof Error ? e.message : 'Failed to load');
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && !isSilent) {
+          foregroundPending.current = false;
+          setLoading(false);
+        }
       }
     })();
 
@@ -202,7 +313,15 @@ export function usePaginatedList<T>(
     const sep = endpoint.includes('?') ? '&' : '?';
     path = `${endpoint}${sep}page_size=${pageSize}${effectivePage > 1 ? `&page=${effectivePage}` : ''}`;
   }
-  const { data, loading, error, refetch } = useApi<Paginated<T> | T[]>(path);
+  const { data, loading, error, errorStatus, refetch } = useApi<Paginated<T> | T[]>(path);
+
+  // Group 5: an action moved the only row of a later page out of this view, so
+  // the refetch asked for a page that no longer exists (DRF 404 "Invalid page").
+  // Step back a page instead of showing that error; repeats if needed.
+  const pageGone = errorStatus === 404 && effectivePage > 1;
+  useEffect(() => {
+    if (pageGone) setPage(effectivePage - 1);
+  }, [pageGone, effectivePage]);
 
   // Tolerate non-paginated (bare array) responses from hand-rolled APIViews.
   const items = Array.isArray(data) ? data : data?.results ?? [];
@@ -214,8 +333,8 @@ export function usePaginatedList<T>(
     page: effectivePage,
     setPage,
     totalPages: Math.max(1, Math.ceil(count / pageSize)),
-    loading,
-    error,
+    loading: loading || pageGone,
+    error: pageGone ? null : error,
     refetch,
   };
 }

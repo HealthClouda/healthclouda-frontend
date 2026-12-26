@@ -56,6 +56,14 @@ export const TOKEN_KEYS = {
 } as const;
 
 // ── API endpoints ──────────────────────────────────────────────
+/**
+ * FLAG-073 / backend FLAG-625: request header marking a request the page made
+ * on its own (live-update polling), not a person. The backend does not count
+ * it as activity. Set by `client-api.ts`, forwarded by `/api/data` and
+ * `/api/auth/refresh`; see `dataGet`'s `background` option.
+ */
+export const BACKGROUND_HEADER = 'X-HC-Background';
+
 export const ENDPOINTS = {
   // ── Auth ──────────────────────────────────────────────────
   LOGIN: '/auth/login/',
@@ -75,6 +83,13 @@ export const ENDPOINTS = {
   // #66 follow-up). Anti-enumeration: always a generic 200.
   SETUP_PW_RESEND: '/auth/setup-password/resend/',
   TOGGLE_DUTY: '/auth/me/toggle-duty/',
+  // Build 5 (idle sign-out / 12h session cap / duty-as-off-only, FLAG-044).
+  // Counts as activity; refused with SESSION_IDLE_EXPIRED /
+  // SESSION_MAX_AGE_EXPIRED once the session has already lapsed. Fire ONLY on
+  // real interaction (`useHeartbeat`) — never on a timer, or an abandoned ward
+  // computer stays signed in forever, which is the exact threat this build
+  // exists to close.
+  HEARTBEAT: '/auth/me/heartbeat/',
 
   // ── Public / org ───────────────────────────────────────────
   CONTACT_FORM: '/contact/contact-form/',
@@ -91,6 +106,8 @@ export const ENDPOINTS = {
   EPISODES: '/episodes/',
   STAFF_NOTIFS: '/auth/me/notifications/',
   STAFF_UNREAD: '/auth/me/notifications/unread-count/',
+  // Counts only, no patient details; polled as a background request (FLAG-073).
+  STAFF_UPDATES: '/auth/me/updates/',
   STAFF_NOTIF_READ: (id: string) => `/auth/me/notifications/${id}/read/`,
 
   // ── Patient ────────────────────────────────────────────────
@@ -130,6 +147,30 @@ export const ENDPOINTS = {
   ORG_ADMIN_REFERRALS: '/referrals/received/',
   REFERRAL_ACCEPT: (id: string) => `/referrals/${id}/accept/`,
   REFERRAL_DECLINE: (id: string) => `/referrals/${id}/decline/`,
+  // POST /referrals/ — `ReferralViewSet.create` (backend `apps/referrals/views.py:107`).
+  // Read from source, not the schema (they agree here, but this endpoint's
+  // siblings have been wrong before — FLAG-220). Its own docstring says "This
+  // path is external-only (cross-org)"; `CanManageReferrals` restricts the
+  // action to `role == 'DOCTOR'` (or SUPERADMIN). Deliberately not the
+  // doctor-namespaced twin `POST /doctor/referrals/` (`DOC_REFERRALS`,
+  // `apps/patients/doctor_views.py:596`), which also supports internal
+  // same-org referrals — out of scope here; see FLAG-027 (no directory
+  // endpoint existed yet for a doctor to pick a target org OR a colleague —
+  // the org half is now closed by FLAG-566/REFERRAL_TARGET_ORGANIZATIONS
+  // below; picking a colleague for an internal referral is still open).
+  REFERRAL_CREATE: '/referrals/',
+  // GET /referrals/target-organizations/?search= — FLAG-566 (backend PR #181,
+  // `ReferralViewSet.target_organizations`). The fix for the FLAG-027 gap
+  // above: paginated (20/page), `search` matches name OR city, DOCTOR/
+  // ORGANIZATION_ADMIN only, never the caller's own org, active only — and a
+  // backend test feeds every row this returns into the real
+  // `validate_to_organization`, so any row it offers is guaranteed not to
+  // 400 on submit.
+  REFERRAL_TARGET_ORGANIZATIONS: '/referrals/target-organizations/',
+  // POST /referrals/{id}/regenerate-letter/ — D9/FLAG-565 (backend PR #180).
+  // Rebuilds a letter whose generation failed on create; sending org only
+  // (DOCTOR or ORGANIZATION_ADMIN); 503 if generation fails again.
+  REFERRAL_REGENERATE_LETTER: (id: string) => `/referrals/${id}/regenerate-letter/`,
   REC_NOTIFY_DOCTORS: (id: string) => `/receptionist/referrals/${id}/notify-doctors/`,
   // D4. `/patients/` is the shared patient CRUD viewset, NOT a receptionist
   // route — its schema description spells out the role rules verbatim:
@@ -139,8 +180,29 @@ export const ENDPOINTS = {
   // hides its permissions and query params).
   PATIENTS: '/patients/',
   PATIENT: (id: string) => `/patients/${id}/`,
+  // Generic, ORG-SCOPED patient search — apps/patients/views.py
+  // PatientViewSet.search. All staff (incl. NURSE) can call it, unlike the
+  // receptionist's GLOBAL /receptionist/patients/search/ below. See the
+  // OrgVisiblePatient type for the scoping gap this carries.
+  PATIENTS_SEARCH: '/patients/search/',
   REC_SEND_PORTAL_INVITE: (id: string) => `/receptionist/patients/${id}/send-portal-invite/`,
   CREATE_PATIENT: '/patients/',
+
+  // Build 2 PR B (backend FLAG-373) — the duplicate-patient merge queue.
+  // apps/patients/merge_views.py PatientMergeRequestViewSet, mounted on its
+  // own SimpleRouter BEFORE the empty-prefix patient router.
+  //
+  // ⚠️ Reception FLAGS, an ORG_ADMIN confirms — the list and create are open
+  // to both (IsReceptionistOrOrgAdmin), but confirm/reject/undo are gated to
+  // ORGANIZATION_ADMIN and SUPERADMIN inside the view (`_require_admin`).
+  // That two-person rule is the point of the feature, not an accident of
+  // permissions: the person who spotted the duplicate is not the person who
+  // decides it is one.
+  PATIENT_MERGE_REQUESTS: '/patients/merge-requests/',
+  PATIENT_MERGE_REQUEST: (id: string) => `/patients/merge-requests/${id}/`,
+  PATIENT_MERGE_CONFIRM: (id: string) => `/patients/merge-requests/${id}/confirm/`,
+  PATIENT_MERGE_REJECT: (id: string) => `/patients/merge-requests/${id}/reject/`,
+  PATIENT_MERGE_UNDO: (id: string) => `/patients/merge-requests/${id}/undo/`,
 
   // ── Nurse ──────────────────────────────────────────────────
   NURSE_STATS: '/nurse/dashboard/stats/',
@@ -164,6 +226,12 @@ export const ENDPOINTS = {
   DOC_APPOINTMENT: (id: string) => `/doctor/appointments/${id}/`,
   DOC_VITALS: (id: string) => `/doctor/patients/${id}/vitals/`,
   DOC_VITALS_HISTORY: (id: string) => `/doctor/patients/${id}/vitals/history/`,
+  // FLAG-060 / backend FLAG-617 (#243): the signed-in doctor's own reception
+  // check-ins for a day (?date=, default today; ?status=), `{count, results}`
+  // of the same row shape as REC_CHECK_INS. PATCH takes only `status`:
+  // IN_PROGRESS | COMPLETED | NO_SHOW. Another doctor's check-in is 404.
+  DOC_QUEUE: '/doctor/queue/',
+  DOC_QUEUE_ITEM: (id: string) => `/doctor/queue/${id}/`,
 
   // ── Ward / Bed / Admissions (shared) ───────────────────────
   // Read access verified live for a NURSE token 2026-08-19: GET /ward/beds/
@@ -176,8 +244,53 @@ export const ENDPOINTS = {
   WARD_BEDS: '/ward/beds/',
   WARD_BED: (id: string) => `/ward/beds/${id}/`,
   WARD_ROOMS: '/ward/rooms/',
+  // FLAG-040/042 (doctor admissions page, 2026-09-15 contract): append
+  // `?mine=true` for a DOCTOR to restrict this list to admissions where the
+  // caller is the attending_doctor OR episode.doctor. `apps/ward/models.py
+  // admissions_for_doctor()` is the single definition, shared by
+  // `AdmissionViewSet.get_queryset` and the doctor dashboard's "Admissions
+  // Under Care" stat tile — the two must never disagree. Backend #207
+  // (this contract) merged to `develop` 2026-09-15.
   ADMISSIONS: '/ward/admissions/',
   ADMISSION: (id: string) => `/ward/admissions/${id}/`,
+  // Build 2 (FLAG-575) — the emergency admission as ONE call, closing
+  // FLAG-243. apps/ward/views.py EmergencyAdmissionView, NURSE + DOCTOR
+  // (CanManageAdmissions). Replaces the old chained POST /episodes/ then
+  // POST /ward/admissions/ — see EmergencyAdmissionRequest in
+  // types/dashboard.ts for the full contract.
+  WARD_EMERGENCY_ADMISSIONS: '/ward/emergency-admissions/',
+  // A-2b (emergency admission): DOCTORs in the caller's org, for the
+  // attending-doctor picker. Bare array, on-duty first — apps/ward/views.py
+  // AttendingDoctorListView. NURSE-accessible (CanManageAdmissions).
+  WARD_ATTENDING_DOCTORS: '/ward/attending-doctors/',
+  // Discharge/reassign — EXISTING resource (POST /ward/admissions/{id}/discharge/
+  // already ships), reassign-doctor is the new PART 2 action alongside it.
+  ADMISSION_DISCHARGE: (id: string) => `/ward/admissions/${id}/discharge/`,
+  ADMISSION_REASSIGN_DOCTOR: (id: string) => `/ward/admissions/${id}/reassign-doctor/`,
+  // Build 4 (FLAG-045) — DOCTOR-only, empty body. Clears `needs_doctor_review`
+  // on an admission a NURSE discharged as ABSCONDED/DECEASED (backend
+  // FLAG-592/574). One endpoint for both "Confirm death" and "Mark reviewed".
+  ADMISSION_DOCTOR_REVIEW: (id: string) => `/ward/admissions/${id}/doctor-review/`,
+  // ⚠️ PART 2 (2026-09-12 contract addendum) — ward.AdmissionRequest. NOT YET
+  // BUILT on the parallel backend branch as of this write (verified: `git
+  // status` on healthclouda-backend shows only apps/ward/{models,serializers,
+  // urls,views}.py touched, all for the EMERGENCY path). Paths below are read
+  // straight off the contract's "API surface" section, not source.
+  ADMISSION_REQUESTS: '/ward/admission-requests/',
+  ADMISSION_REQUEST: (id: string) => `/ward/admission-requests/${id}/`,
+  ADMISSION_REQUEST_ACCEPT: (id: string) => `/ward/admission-requests/${id}/accept/`,
+  ADMISSION_REQUEST_DECLINE: (id: string) => `/ward/admission-requests/${id}/decline/`,
+
+  // Ward rota (build 6, FLAG-046) — ward.Shift. Contract fixed 2026-09-17
+  // Backend: HealthClouda/healthclouda-backend#216, merged and deployed
+  // 2026-09-17. Verified live on the api-dev schema, with typed WardShift /
+  // WardShiftHandoverResponse components.
+  // GET: any staff of the org, paginated, `?ward_id=`/`?current=true`/`?date=`.
+  // POST/PATCH/DELETE: ORG_ADMIN only. hand-over: ORG_ADMIN or the nurse
+  // currently in charge on that shift.
+  SHIFTS: '/ward/shifts/',
+  SHIFT: (id: string) => `/ward/shifts/${id}/`,
+  SHIFT_HAND_OVER: (id: string) => `/ward/shifts/${id}/hand-over/`,
 
   // ── Org Admin ──────────────────────────────────────────────
   ORG_ADMIN_STATS: '/org-admin/dashboard/stats/',
@@ -208,15 +321,26 @@ export const ENDPOINTS = {
   SA_ORG_SUSPEND: (id: string) => `/superadmin/organizations/${id}/suspend/`,
   SA_ORG_ACTIVATE: (id: string) => `/superadmin/organizations/${id}/activate/`,
   SA_ORG_VERIFY: (id: string) => `/superadmin/organizations/${id}/verify/`,
+  SA_ORG_CREDENTIALS: (id: string) => `/superadmin/organizations/${id}/credentials/`,
+  SA_ORG_CREDENTIAL_FILE: (id: string, cid: string) => `/superadmin/organizations/${id}/credentials/${cid}/file/`,
+  SA_PATIENTS: '/superadmin/patients/',
+  SA_PATIENT: (id: string) => `/superadmin/patients/${id}/`,
   SA_USERS: '/auth/users/',
   SA_USER: (id: string) => `/auth/users/${id}/`,
+  // Body {reason}, required (backend #325).
+  SA_USER_SUSPEND: (id: string) => `/auth/users/${id}/suspend/`,
   SA_USER_ACTIVATE: (id: string) => `/auth/users/${id}/activate/`,
-  SA_USER_RESET_PW: (id: string) => `/auth/users/${id}/reset-password/`,
+  // Emails the user a one-time link (backend #309, FLAG-252).
+  SA_USER_SEND_RESET: (id: string) => `/auth/users/${id}/send-password-reset/`,
   SA_USER_RESEND_SETUP: (id: string) => `/auth/users/${id}/resend-setup-email/`,
   SA_AUDIT: '/audit/logs/',
   SA_ACCESS_LOGS: '/audit/access-logs/',
   SA_NOTIFS: '/auth/me/notifications/',
   SA_CONTACT_LIST: '/contact/contact-list/',
+  // Group 4c (backend #326): "unread" = not handled yet.
+  SA_CONTACT_UNREAD: '/contact/contact-list/unread-count/',
+  SA_CONTACT_HANDLED: (id: string) => `/contact/${id}/handled/`,
+  SA_CONTACT_REPLY: (id: string) => `/contact/${id}/reply/`,
   SA_ORG_CONTACTS: '/org/contacts/',
 } as const;
 
@@ -249,6 +373,8 @@ export const RESERVED_PATHS = new Set([
   'reset-password',
   'password-success',
   'set-password',
+  // FLAG-611: the forced (and only) password-change page.
+  'change-password',
   'access-request',
   '404',
   'api',

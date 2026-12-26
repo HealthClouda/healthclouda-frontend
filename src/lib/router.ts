@@ -25,10 +25,25 @@ export function roleDashboardPath(role: Role, orgSlug?: string): string {
   }
 }
 
+/**
+ * FLAG-611 — the one page a user flagged `force_password_change` can reach
+ * (backend 403 `FORCE_PASSWORD_CHANGE` everywhere else). Top-level and
+ * slug-less: staff, patients and the superadmin all use it.
+ */
+export function changePasswordPath(): string {
+  return '/change-password';
+}
+
 export function signinPath(orgSlug?: string, role?: Role): string {
   if (role === ROLES.SUPERADMIN) return '/superadmin/signin';
   if (orgSlug) return `/${orgSlug}/signin`;
   return '/signin';
+}
+
+/** The sign-in page of the portal a dashboard URL belongs to. */
+export function signinPathFor(pathname: string): string {
+  const superadmin = pathname.split('/')[1] === 'superadmin';
+  return signinPath(getOrgSlugFromPathname(pathname) ?? undefined, superadmin ? ROLES.SUPERADMIN : undefined);
 }
 
 export function isReservedPath(segment: string): boolean {

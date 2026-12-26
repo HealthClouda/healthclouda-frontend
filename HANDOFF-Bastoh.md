@@ -39,6 +39,311 @@ other's memory.** This file is how my work becomes visible to them.
 
 ## Session Log
 
+### 2026-09-30 → 2026-10-04 — The 16-item list, items 7–14: four builds, a merge day, and the browser re-walk (branches: `feat/flag-060-doctor-queue`, `feat/flag-607-unassigned-admissions`, `fix/flag-055-episode-refusal`, `feat/flag-611-change-password`, `fix/flag-059-doctor-my-patients`; backend `feat/doctor-queue`, `feat/unassigned-admissions`, `fix/episode-refuses-deceased`, `fix/password-change-ends-other-sessions`)
+
+**Goal:** after the failed scheduled run of 28 Sep, work the 16-item list one item at a time, in the
+browser where it matters.
+
+**Built (each backend PR merged by me on green CI; each frontend PR reviewed by @Qeeyat):**
+- **Item 7, FLAG-060 → doctor Queue.** Backend #243 (FLAG-617, `GET/PATCH /doctor/queue/`), frontend #175.
+- **Item 8, FLAG-607 → Unassigned admissions.** Backend #245 (FLAG-618, `?unassigned=true`), frontend #176
+  (Unassigned list with Take over, unowned reviews, optional doctor on the nurse's Admit form).
+- **Item 9, FLAG-055 → no new episode for a deceased patient.** Backend #247 (FLAG-619), frontend #177.
+- **Item 10, FLAG-611 → a signed-in password change ends other sessions.** Backend #249 (FLAG-620), frontend
+  #178 (Change password in the sidebar, and the forced-change page; a flagged user used to loop through sign-in).
+
+**Merge day (4 Oct, at the owner's request):** 13 frontend PRs merged, each approved, green and re-tested on
+current `develop` first (list in `HANDOFF.md`'s *Cleared on merge*), the last two being #181 (FLAG-059) and
+#172 (audit filters, with FLAG-064) once @Qeeyat approved them. #174 waits on the FLAG-063 conversation.
+
+**⚠️ My mistake, and the trap to avoid:** #169's commit `a4cd743` said "point to **fix #171**". GitHub closed
+#171 when #169 merged into `develop` (the default branch). I had then rebased #171's branch, so it could not be
+reopened. It is replaced by #181. **Never write "fix/close/resolve #N" in a commit for a PR that is still
+open.** I checked every other open branch before merging; none had it.
+
+**Browser re-walk on dev (4 Oct), exactly as written, all PASS** (results in the checklist artifact):
+- **Item 14 first:** General Ward was full of old test patients. As the doctor I used the new Unassigned list
+  to take over and discharge the stuck ones (HCL-O23MK2, HCL-RNWDM1, two CL-28SEP walk-ins). It also
+  surfaced an absconded stay from 27 Sep awaiting review that had reached no doctor, which I marked reviewed.
+- **Build 2, all 12 steps**, including step 4, unblocked by #168: Search no longer reloads.
+- **p1-4/5/6** two-window bed race. The repeated toast is gone (#173).
+- **Build 4 steps 1–6.** No toast covers the panel button any more (#173).
+- **p6-6/7.** One deviation: see FLAG-066.
+
+**Found:** FLAG-065 (a full-name search at reception finds nothing; backend cause, small fix) and FLAG-066 (an
+emergency walk-in has no sex field, so a single-sex ward always warns; needs a product call).
+
+**Not done / next:** FLAG-065 backend fix (offered); FLAG-066 decision;
+Qeeyat's non-blocking asks (`/auth/logout` exempt while a password change is pending, the backend pair-name
+rule, a row guard on *Pending your review* before promotion); FLAG-249 promotion gate (beta backend needs
+#245+); Build 4 steps 7–8 and Builds 3, 5 were not part of this re-walk. The open episode `a1d35048` on
+deceased HCL-KK4CKY still keeps that patient on the Admit list.
+
+---
+
+
+### 2026-09-28 — Dev-tier re-walk, B5 steps 3–4 and B6; backend #241 merged (branch: `docs/bastoh-session-2026-09-28`)
+
+**Goal:** finish the admissions-workflow re-walk on the dev tier (HCL/CHK/2026-002) after B1–B4 and
+B5 steps 1–2 passed last night. Then merge backend #241, check #165–#168, and update the checklist
+artifact. An overnight session; nobody watching live.
+
+**What I did:**
+- **Backend #241 merged** (FLAG-616, merge then undo loses `consent_given`). CI green on
+  `c57e4b13`, no reviews requested (standing instruction), merged as `c53ab32` at 01:02Z. It carries
+  data migration `patients/0031`. **Dev picked it up within a minute:** probe A (`HCL-RNWDM1`),
+  which had lost its consent through FLAG-616, read `consent_given=true` with `consent_given_at`
+  01:02:22Z. **Beta/production still need the Railway deploy.**
+- **B5 step 3: PASS, on screen.** As the nurse, Emergency admission → "Admit as a new emergency
+  patient" → attending doctor Yemi Adewale (the picker groups him under "Not on duty"). The first
+  submit got 400 "Yemi Adewale is not currently on duty". The panel showed that with **Admit
+  anyway** / **Choose another doctor** and the audit note. Admit anyway re-sent with
+  `attending_doctor_override: true` and got 201 (`HCL-CUBIMK`). **Audit, via the API as superadmin:**
+  `CREATE Admission`, reason "Off-duty doctor named as attending on admission", metadata
+  `{route: emergency, attending_doctor_on_duty_override: true}`. The same on the API for probe A,
+  plus a re-admit → **409** "already has an active admission".
+- **B5 step 4: PASS (API).** Two doctor sign-ins, X and Y. Y heartbeated every 2 min (9 × 204),
+  X untouched. At +19 min, X `GET /auth/me/` → 401 `SESSION_IDLE_EXPIRED`, X refresh → 401
+  `SESSION_IDLE_EXPIRED`, Y → 200, Y refresh → 200. A third doctor session used meanwhile for
+  discharges did not keep X alive either. **On screen:** reception signed in at 01:16:13Z and was left untouched for 16.5 min. The first click (Overview, 01:32:44Z) landed on `/demo-clinic/signin?reason=idle`, "You were signed out after 15 minutes of inactivity."
+- **doctor2 back on duty:** `POST /auth/me/toggle-duty/ {"is_on_duty": true}` (an empty body is a
+  400; the field is required). `off_duty_override=false`, and the picker shows both doctors on duty.
+- **B6: PASS.** With no current shift, the nurse admitted onto General Ward (201), so the rota
+  doesn't block care. The nurse creating a shift gets 403 "Only an organisation admin can plan the
+  rota." The org admin created two shifts (201). `?current=true` → exactly those 2 of 7. **Hand-over
+  on screen:** Ward Overview → Hand over → the dialog offers only the rostered second nurse → 200
+  "Charge of the ward handed over.", and "In charge" moves to her.
+- **#165–#168:** no new reviews or comments since 27 Sep, CI green on all four heads, Qeeyat
+  requested on each. #165's CHANGES_REQUESTED (contrast) predates its fix commit. Nothing to push;
+  none merged, so the #167/#168 re-checks on dev are still owed.
+- **Stale In Flight rows cleared:** Build 4 (#157) and Build 6 (#159), both long merged.
+- **Checklist artifact** republished (v2): builds 2 and 6 on screen, the changed steps, and the known
+  gaps. Per-step results are in its db.
+
+**What I found:**
+- 🔴 **FLAG-053 is still live on dev, as expected.** Pressing Search in the emergency panel dropped the
+  nurse on Overview. An existing patient cannot be emergency-admitted on screen until #168 is served.
+- **FLAG-054:** `api-dev` serves Django's DEBUG 404, which lists all 20 URL patterns. The admin path
+  on dev is the default, so nothing secret leaks. `api-beta`/`api` could not be probed (the agent
+  proxy refuses them).
+- **FLAG-055:** deceased probe B (`HCL-KK4CKY`) was given a new episode by the nurse (201), then
+  appeared on Admit Patient; admitting is correctly refused. Needs a backend decision (candidate
+  backend FLAG-617).
+- **FLAG-056:** the optional doctor picker's blank line reads "No doctor available right now" above an
+  on-duty doctor. The episode-based **Admit patient** panel has no doctor picker at all.
+- Probe C (`HCL-A2XLXC`) was still admitted from 27 Sep 23:01Z with Yemi Adewale as attending.
+  Discharged tonight.
+- **Permission denials in this session (auto-mode classifier), both reported, not retried:** (1) a
+  read of `NurseDashboard.tsx` lines (labels were taken from the live DOM instead); (2) a batch
+  labelled "Merge Without Review" that held three non-merge actions: the ex-in-charge nurse's second
+  hand-over (a refusal probe), discharging probe A's rota admission `aab24577`, and viewing the org
+  admin's rota screen. **All three were left undone.**
+
+**Left undone / next:**
+- **Discharge `aab24577`** (probe A, GW-06, admitted 01:17Z for the B6 no-rota check). Close the
+  stray episode `a1d35048` on deceased probe B.
+- The two probe shifts end on their own at 09:17Z (kept as history).
+- Re-check B2 steps on dev once #167 and #168 are merged and deployed.
+- The Railway deploy of #241 beyond dev; B8 Cloudflare 1010; the FLAG-607 decisions; FLAG-611's
+  question (should a signed-in password change end other sessions?); CLAUDE.md §3 merge vs rebase.
+
+**Addendum (28 Sep, afternoon) — the whole checklist walked in the browser only.** Bastoh asked for every
+step to be done through the screens, like a real user, not the API. The checklist artifact was rewritten
+as a plain-language, step-by-step version (who to sign in as, what to click, what you should see) so
+@Ericmoore207 can follow it, and all 44 steps were walked in the browser: **41 pass, 0 fail, 3 blocked.**
+- Blocked: Build 2 step 4 (FLAG-053, waits for #168); Build 5 step 5 (Audit Logs can't show the entry,
+  FLAG-061); Build 6 step 7 (the test patient had no doctor, so nobody could discharge her, FLAG-607).
+- Six steps were walked with existing test patients rather than exactly as written, and one record was
+  completed without a first name by my script's mistake (now stuck, FLAG-058). Each is noted in the
+  checklist; they are to be re-walked as written.
+- **Walking in the browser found six problems the API passes never could:** FLAG-057 (password can land in
+  the address bar if Sign In is clicked before the page loads), FLAG-059 (doctor's My Patients shows no
+  names and New episode fails), FLAG-060 (no way for a doctor to start a case for a newly registered
+  patient), FLAG-061 (Audit Logs show every entry as "System"), FLAG-058, FLAG-062.
+- **Decisions by Bastoh (28 Sep):** FLAG-060 → a doctor Queue page for today's check-ins; FLAG-607 → an
+  Unassigned admissions list every doctor sees; FLAG-055 → the backend refuses a new case for a deceased
+  patient; FLAG-611 → a signed-in password change ends the person's other sessions.
+- Still admitted on dev with no doctor: HCL-RNWDM1 (GW-06) and HCL-O23MK2 (MW-01).
+- A scheduled follow-up session (28 Sep, 16:28 UTC) hit the account's usage limit after ~54 minutes and
+  saved nothing; the work is being done step by step instead.
+
+---
+
+### 2026-09-27 — Patient dashboard back to DASH-6 spec: brand blue and the HealthClouda ID (branch: `feat/patient-hcl-id-brand-blue`)
+
+**Goal:** product mockups for the QABF pitch showed the patient dashboard off-brand (teal banner and accents, where
+the whole system is blue) and, worse, carrying no HCL ID anywhere. Fix both in the product, not just in the mockup.
+
+**What I did:**
+- Welcome banner: `from-primary to-primary-dark` gradient with an HCL ID chip, which is what the DASH-6 design
+  already specified (`design_handoff_dashboards/README.md`: "gradient welcome banner (primary to primary-dark) with
+  HCL-ID chip"). The avatar is gone from the banner, matching the design.
+- Every other `teal-*` class on the patient dashboard moved to system tokens (`primary`, `primary-dark`, `chip`).
+- `app/patient/page.tsx` fetches `/patients/me/` alongside the stats (`Promise.all`); the component falls back to a
+  client fetch when the server render had none, same AUTH-6 pattern as the stats.
+- New narrow type `PatientMeProfile` (only the four fields read).
+
+**What I found:** `ENDPOINTS.PATIENT_ME` existed and nothing called it. `healthclouda_id` is on
+`PatientDetailSerializer` (backend `apps/patients/serializers.py:56`). The view is throttled `sensitive` (30/min),
+comfortably above one read per page load.
+
+**Decisions:** no placeholder when the ID cannot be read: a chip that says "unavailable" could be read as an ID
+value. Shimmer only while the fetch is in flight.
+
+**Verified:** 4 new tests RED against the old component, then green. Full suite 401/401 · tsc clean · lint clean ·
+build compiled (sandbox cannot reach Google Fonts, so the build was proven with fonts swapped locally, not
+committed; CI builds with the real fonts). Rendered locally with synthetic data at 414px. **Not** checked
+against the live schema (unreachable from the session): recheck with the first real patient capture, alongside FLAG-231.
+
+**Left undone / next:** the rest of DASH-6 (header HCL badge on wide screens, profile page) is still unbuilt.
+
+---
+
+### 2026-09-27 — Every issue from the dev-tier walkthrough fixed: eight backend PRs merged, five frontend items built (branches: `claude/pr-161-review-7fp39h`, `feat/emergency-admission-single-call`, `fix/restore-stat-tiles`)
+
+**Goal:** fix everything the 26 Sep dev-tier walkthrough found, backend first (B1–B8), then frontend
+(F1–F9). The backend went first so the frontend would consume shipped contracts rather than guessed
+ones. The backend half is in my backend session log. This entry is the frontend half and the overall
+state.
+
+**What I did (frontend):**
+- **F8 → #161** (`9bf5038`, FLAG-047): the duplicate-records filter sends `?status=` again now that
+  backend #237 made it a real filter. The client-side, page-only filter and its note are gone. The
+  Cross-Lane row for backend #225 is cleared.
+- **F7 → #164** (`e671f3f`, FLAG-048/049): reception's completion section takes first/last name,
+  date of birth (no future dates) and sex, per backend #236. The fields start **empty**, not
+  prefilled with the nurse's description. Patient Search shows **"Records to complete (n)"** from
+  `?registration_incomplete=true`. It is hidden when empty and re-reads itself after a completion.
+  The Cross-Lane row for #226 is cleared.
+- **F5 → #164** (`c532cc8`, FLAG-050): the doctor's pending-review row says who recorded it and
+  shows the **time of death** or **time found missing** (backend #233). `discharge_outcome` and
+  `discharged_by_name` are now required on the type.
+- **F9 → new PR #166** (`b2ce801`, FLAG-051): Superadmin *Active Organisations* and *Total
+  Patients*, and Doctor *Active Prescriptions*, are back. They were removed under FLAG-222 when
+  their fields didn't exist, and backend issue #158 added them. Reviewer: @Qeeyat.
+- **F4, no change needed:** all three admit screens already refresh the bed list on any 409. B2
+  makes an occupied bed a 409 on every route, so the red form error can't happen. There is no
+  transfer screen.
+
+**What I found:**
+- 🔴 **A frontend that sends a new filter trusts that the backend it talks to has it.** An older
+  backend ignores an unknown param and answers 200. For "Records to complete" that would have meant
+  **every patient** listed under that heading. The section now checks each row's
+  `registration_incomplete` and renders nothing if any row is complete, and a mutation test proves
+  it. The merge-queue filter has no such guard; its worst case is the whole queue under a status
+  heading.
+- My local copy of #161's branch was an **unpushed rebase** from 26 Sep (the force-push that was
+  refused). I saved it as `local/rebased-161-with-docs` and reset to origin, so nothing was
+  force-pushed. That saved branch holds the FLAG-244/245/246 "resolved" docs commit, which is owed
+  as F3 once #161 merges.
+- **#161 is blocked only on @Qeeyat.** Her 26 Sep CHANGES_REQUESTED still stands
+  (`dismiss_stale_reviews_on_push = false`), although both findings were fixed that day and CI is
+  green.
+
+**Verified:**
+- #164: tsc clean · lint clean · **422/422** · build green.
+- #166 on `develop`: **398/398** · build green · CI green.
+- #161: CI green on `9bf5038`.
+- Every new test was run against the previous code and went RED (F8 2, F7 7 plus the guard's
+  mutation, F5 2, F9 2).
+- **Dev tier confirmed live**, read from `api-dev`'s schema:
+  - the `registration_incomplete` filter on `/patients/`
+  - the `status` filter on `/patients/merge-requests/`
+  - `deceased_at` on `AdmissionList`
+  - no gendered pronoun anywhere
+
+**Left undone / next:**
+1. **Waiting on @Qeeyat:** re-approve #161, review #164 (stacked, so no CI yet) and #166.
+2. **After #161 merges:** retarget #164 to `develop`; F3, the docs PR marking FLAG-244/245/246
+   resolved (from `local/rebased-161-with-docs`).
+3. **Then redo the checklist on dev**, including F6 (the doctor's Admissions, Episodes and pending
+   review, end to end), and update it where needed.
+4. **Open, needing me as owner:**
+   - B8 (Cloudflare 1010 on `api-dev`).
+   - FLAG-607's two decisions: who reviews an admission with no doctor, and a doctor on the episode
+     when a referral is accepted.
+   - Whether a signed-in password change should sign out other devices (FLAG-611 note).
+
+---
+
+### 2026-09-26 — #161 through review, backend #221 caught up with, and the two missing admissions journeys built (branches: `feat/emergency-admission-single-call`, `claude/pr-161-review-7fp39h`)
+
+**Goal:** get #161 through @Qeeyat's CHANGES_REQUESTED, then answer the owner's question: *is the
+admissions workflow we planned complete end to end?* It was not, so build what was missing, in the
+order I asked for: fixes 1 and 3, then 4, then 2. The owner walkthrough of the six builds **never
+happened** (I was sick), so nothing here has had a human clinician's eyes on it yet.
+
+**What I did:**
+- **#161 review round** (`8104eec`, `f88ecd1`). FLAG-244: only a 409 whose body says
+  `status: 'ESCALATED'` is shown as an escalation; "already merged" and "clinical conflict" show as
+  "Not merged". FLAG-245: `?status=` is no longer sent; the merge-queue filter works client-side over
+  the loaded page and says so. That shortcut is **FLAG-047**, with backend
+  **[#225](https://github.com/HealthClouda/healthclouda-backend/issues/225)** (Eric) asking for a real
+  filter.
+- **End-to-end check** against backend `docs/WORKFLOW_REVIEW.md` §1.4 (A-1…A-7) and builds 1–6.
+  **The backend is complete**, each item found in source on `develop` @ `24d7429`. **The frontend was
+  not**: #161 unmerged and stale, and three gaps.
+- **Fixes 1 and 3 onto #161** (`d0f10d0`). Backend **#221** (20 Sep, two days after #161 was written)
+  split the emergency route's overrides. #161 sent `override` for the off-duty doctor, so "Admit
+  anyway" looped for ever, and it had a test asserting the field that now works is never sent. Also
+  FLAG-604: "already admitted" is a 409 on every admit route now, so all three forms show the
+  server's sentence instead of "that bed was just taken". Qeeyat's three FLAG-246 nits rode along.
+- **#164, stacked on #161** (base `feat/emergency-admission-single-call`; retarget to `develop` when
+  #161 merges):
+  - **Item 4, doctor hand-over / assign** (`6b00a78`): `reassign-doctor` had shipped with no caller.
+    DOCTOR-only; same off-duty two-step. `DoctorPicker` is now in `shared/`.
+  - **Item 2, reception completes an emergency record** (`8ae9b41`): clears `registration_incomplete`
+    and, only when an unticked box is ticked, sends `capture_consent`. Without consent the patient
+    could never get an ordinary episode after discharge (FLAG-602), with no screen able to fix it.
+
+**What I found:**
+- 🔴 **"Merged in the backend" is not "consumed by the frontend", and the gap goes stale silently.**
+  #221 changed two contracts #161 depended on, and nothing flagged it; the test suite stayed green
+  because it pinned the old contract. Only re-reading backend source on the day found it. *Before
+  approving a frontend PR that is more than a day old, diff the backend endpoints it calls since it
+  was written.*
+- **An emergency patient keeps the nurse's description as their name for ever** (FLAG-048). Reception's
+  serializer has no identity fields, and no org-admin patient edit screen exists. Also, incomplete
+  records cannot be listed, only searched for (FLAG-049). Both are in backend
+  **[#226](https://github.com/HealthClouda/healthclouda-backend/issues/226)** (Eric) with a Cross-Lane row.
+- `git push` from the cloud session 403'd twice until the GitHub App access was reconnected. That was
+  access, not connectivity: the proxy was healthy and reads worked throughout.
+
+**Decisions:**
+- **Stacked #164 on #161 rather than branching from `develop`.** Both touch `NurseDashboard.tsx` /
+  `ReceptionistDashboard.tsx` / `types/dashboard.ts`, which #161 rewrites; a `develop` branch would
+  conflict on the first merge. The cost is that #164 cannot merge first.
+- **Consent is an explicit, unticked checkbox**, never implied by saving. Completing without it is
+  allowed (the backend allows it) but the screen says what it costs.
+- **Show the backend's 409 sentence rather than matching on its wording**, on all three admit forms.
+  Two refusals share one status code and one envelope, and only the text tells them apart.
+
+**Verified:** tsc clean · lint clean (`--max-warnings=0`) · **413 tests** · build green. The new
+tests on #161 fail against the previous component (8 red). #164's features are new, so they were
+checked by mutation instead: each of five mutations, applied one at a time and restored, turned
+tests red. Contract read from backend source, **not run against api-dev**.
+
+**Left undone / next:**
+- [ ] 🔴 **@Qeeyat's approval on #161, then #164.** Retarget #164 to `develop` after #161 merges.
+- [ ] 🔴 **The owner walkthrough of the six builds**, which still has not happened, now including
+      hand-over and record completion. Do it after #161 lands so it walks the real code.
+- [ ] Backend **#226** (name correction + incomplete-records filter) and **#225** (merge-queue filter)
+      are with Eric. When they land, FLAG-048/049/047 each have a frontend half.
+- [ ] #160 is a claim row only; close it when #161 merges.
+- [ ] 🔴 **When #161 merges: one-commit docs PR from `develop` marking FLAG-244/245/246 RESOLVED by
+      #161.** Their entries arrived OPEN via #162 (merged 26 Sep) after #161 had already fixed them.
+      Not done on #161 itself because it would have needed a rebase and a force push of both #161 and
+      the stacked #164 (option 1, chosen 26 Sep). Resolution wording for all three was drafted in-session:
+      244 = `status === 'ESCALATED'` discriminator, plus the already-ESCALATED `MergeAlreadyResolved` path;
+      245 = client-side filter + FLAG-047 + backend #225; 246 = all three items, item 3's "loops for
+      ever" outdated since backend #221.
+- [ ] Later in the day: **reviewed and approved @Qeeyat's #162 and #163**, merged #162. Took
+      **FLAG-050** for the `discharge_outcome` gap (the backend half was closed by backend #215; a frontend
+      remainder is logged). Backend: closed #220, #158 and #223, posted the reconciled #142 decision,
+      and merged #227 (the Railway Hobby-plan deploy-approval correction).
+
+---
+
 ### 2026-09-03 — The agent flow finished and used in anger: #161 verified and merged, and the two repos told apart (branches: `chore/claude-agent-definitions`, `feat/parity-d-e`, `docs/clear-161-and-flag-554` (backend))
 
 **Goal:** the session began with no context — a power cut on 2 Sep killed the previous one mid-branch,

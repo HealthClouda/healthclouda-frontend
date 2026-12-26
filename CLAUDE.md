@@ -145,15 +145,24 @@ row is how the other frontend dev knows; the issue is how the backend knows.
 > ```
 > repo                  PUBLIC   (isPrivate: false)
 > ruleset 11328360      enforcement: active  ·  refs/heads/{main,staging,develop}
-> bypass_actors         []       ← nobody, repo admins included
+> bypass_actors         one PR-only bypass actor (since 2026-11-16, see below)
 > rules                 deletion · non_fast_forward
 >                       pull_request: required_approving_review_count = 1
 >                                     dismiss_stale_reviews_on_push  = false
+>                       required_status_checks: tsc + tests + build · Lint ·
+>                                     Build fails loud without a tier URL   (since 2026-10-29)
 > ```
 >
 > **What IS mechanically enforced on `main` / `staging` / `develop`:** a PR is required, it needs
-> **one approving review**, and force-pushes and branch deletion are blocked — for everyone, with no
-> bypass list.
+> **one approving review and the three CI checks green**, and force-pushes and branch deletion are
+> blocked.
+>
+> ⚠️ **One exception, the owner's decision of 2026-11-16:** while the team is a single developer, the
+> ruleset has one **PR-only bypass actor** so that dev's own PRs don't wait on a reviewer who isn't
+> available. A bypass skips every rule above, the CI checks included, so for that actor the gate is
+> discipline: their PRs still get a code review, a browser walkthrough and a public-repo leak check
+> before merge, and merge only on green. Every other contributor's PR still needs an approval.
+> Remove the bypass when a second reviewer is back.
 >
 > 🔑 **`dismiss_stale_reviews_on_push = false` is the part that surprises people.** A
 > CHANGES_REQUESTED review is **not** cleared by pushing a fix — the reviewer must come back and
@@ -165,12 +174,10 @@ row is how the other frontend dev knows; the issue is how the backend knows.
 > shortcuts in `CODEBASE_FLAGS.md`. Nothing checks those, and that is why they are written down —
 > violating one silently is a real cost to the other dev.
 >
-> ⚠️ **CI now exists, and it still gates nothing.** PR #116 closed FLAG-006: GitHub Actions runs
-> `tsc`, the test suite, the build, and ESLint at `--max-warnings=0` on every PR. But ruleset
-> 11328360 carries **no required status checks** — verified against the API 2026-09-02, the rules
-> are `deletion`, `non_fast_forward`, `pull_request` and nothing else. **So a green tick implies a
-> gate that is not wired up**: a red CI run does not block a merge today. Making the three jobs
-> required is a repo-settings change only @Bastoh can make.
+> ✅ **CI gates merges** (FLAG-006 + FLAG-230): GitHub Actions runs `tsc`, the test suite, the build,
+> and ESLint at `--max-warnings=0` on every PR whatever its base, and again on a retarget. The three
+> jobs are required status checks in ruleset 11328360 since 2026-10-29. *(Until then this paragraph
+> said CI gated nothing, which was true when written on 2026-09-02.)*
 
 ### Reviewers — always set one, and it is always the other dev
 
@@ -196,6 +203,108 @@ Slack, not a doc in this repo, not an assumption in code.
 
 ---
 
+## 📋 Weekly Stand-up Board — the team's task list (added 2026-10-13)
+
+**Board:** https://claude.ai/artifact/HktRWK3SNWSUTgZ5DqSFEW
+
+The team meets **Monday** (assign the week) and **Friday** (review it). Each person works about
+**10 hours a week**. The week's tasks live on this board, not in chat. A task is **done** when its PR is
+**merged into `develop`**; finished but waiting on a reviewer is **review**.
+
+**Who is who on the board** (`owner` field):
+
+| GitHub handle | `owner` |
+|---|---|
+| @Bastoh | `bastoh` |
+| @Ericmoore207 | `eric` |
+| @Qeeyat | `qeeyat` |
+
+**What the board holds** (shared database behind the page, read and written with the `ArtifactData` tool,
+`url` = the board link above):
+- `weeks` collection: one doc per week (`w1`, `w2`, …) with `number`, `dates`, `theme`, `done_when[]`.
+- `tasks` collection: one doc per task with `week` (e.g. `"w1"`), `owner`, `order`, `title`, `detail`,
+  `hours`, `status` (`todo` | `review` | `done`), `pr`, `updated_by`, `updated_at`.
+
+### What the assistant does with it
+
+1. **At session start, after identifying the dev:** read the current week's tasks
+   (`ArtifactData` `query` on `tasks` where `week` = the id of the week with the highest `number` in
+   `weeks` (not the highest id: `w10` sorts before `w9`) and `owner` = this dev) and tell the dev what is
+   open on their list. **Catch up first:** any of this dev's `review` tasks whose PR has since merged
+   → set `done`. Most PRs are merged by the other dev, when this dev's assistant is not running. **Suggest work from that list first**, after the
+   Cross-Lane Asks inbox.
+2. **When a PR is opened for a board task:** set that task's `status` to `review` and `pr` to the PR
+   number. **When it merges:** set `status` to `done`. Pass the `version` you read as `if_version`.
+3. **Work that is not on the board:** say so before starting. The dev may add it to their own column,
+   but the week's list was agreed on Monday and should not silently grow.
+4. **Only ever change the current dev's own tasks.** Never tick, edit or delete another dev's task.
+5. **If the `ArtifactData` tool is not available in this session,** or a read is refused, read
+   **`docs/standup/current-week.md`** instead, tell the dev their open tasks from it, and remind them to
+   tick the board by hand in the browser. **First check the week's dates in the file against today:**
+   if today is outside them, say it is last week's copy and that the new one has not reached `develop`
+   yet (the backend copy waits on @Bastoh's own review and merge; the frontend copy needs @Qeeyat's
+   approval). Never treat an unreadable board as an empty one, and never write ticks into that file:
+   it is a snapshot, not the board.
+
+### Why some devs' assistants cannot read the board (2026-10-14)
+
+The board is owned by @Bastoh's claude.ai account, on a **Pro** plan. Pro has no organization settings,
+and an editor invited from **another** Claude organization can open and tick the board in the browser
+but **cannot use its data from Claude Code**: the read is refused with *"shared with you from another
+organization… doesn't let invited editors use artifact data from Claude Code."* That is the normal state
+for @Ericmoore207 and @Qeeyat today, so rule 5 is their normal path, not an error. It goes away only if
+everyone joins one Team organization.
+
+### @Bastoh's Claude only: the owner's two weekly jobs
+
+As the board owner, @Bastoh's assistant is the one that can always read and write it. These are the only
+exceptions to rule 4.
+
+- **Monday, when the week is set up:** after writing the week's `weeks` and `tasks` docs to the board,
+  write **`docs/standup/current-week.md` in both repos** from the board (**with each task's current status
+  and the snapshot date**), as **two PRs with their own merge rules**: backend self-merges after review,
+  frontend needs @Qeeyat. Without them, the other devs' assistants have nothing to read.
+  ⚠️ **The two copies are NOT the same file. The frontend copy is public.** The backend copy is the board
+  in full. In the frontend copy:
+  - every **backend-lane** row (`-e` and `-b` ids) is `| id | short title (+ backend #NNN) | hours | status |`,
+    nothing else. Write backend issues as **`backend #NNN`**: in the frontend repo a bare `#NNN` links
+    to the frontend's own issue of that number;
+  - the **week header** (theme, and each "done by Friday when" bullet) names the area + issue number
+    only for backend work, e.g. `Referral access gaps closed (backend #NNN)`;
+  - **any row, either repo**, about a security issue **not yet live on `staging`** carries no file
+    paths, line numbers, endpoints or what the bug lets someone do (a fix on `develop` is not a fix on
+    `staging`). Its public title names only the **area and the issue**, e.g. `Ward export fix (backend #NNN)`:
+    a short title can still describe the bug.
+  **Before pushing, run the tripwires and show the output.** They catch common slips, not every leak: a
+  short plain title that describes the bug passes them all.
+  With `` SHAPE='^ *\| *w[0-9]+-[be][0-9]+ *\| [^|*`]{1,70} \| [0-9.]+ \| [a-z]+ \|$' ``:
+  1. **Positive control first:** `` printf '%s\n' '| W9-E9 | **bad** row in `a.py:1` | 1 | todo |' | grep -vicE "$SHAPE" ``
+     must print **1**. If it prints 0 the check is broken; fix it, don't trust its 0 below.
+  2. `grep -iE '^ *\|[^|]*w[0-9]+-[be][0-9]' <file> | grep -vicE "$SHAPE"` must print **0** (read the
+     number: `grep -c` exits 1 on a clean file, so never chain it with `&&` or `set -e`).
+  3. Backstop, explain every hit: `sed -E 's#https?://claude\.ai/artifact/[A-Za-z0-9_-]+##g' <file> | grep -inE '[A-Za-z0-9_/]+\.(py|tsx?|jsx?|md|ya?ml|toml)\b|:[0-9]+\b|/[a-z0-9_{}-]+/|throttl|takeover|bypass|platform-wide|leak'`
+     (strip the board link, don't drop its line: anything else on that line must still be seen).
+  **The guard is reading the whole file**: header, "done by Friday when" list and every row, asking of
+  each line *"does this tell a stranger what an unfixed bug lets them do?"* **The PR title, body and
+  commit message are public too:** same rule. Closing a public PR does **not** remove its diff from
+  the PR page, so a leak is caught before the push or not at all.
+  🔁 **This section has a twin in the backend `CLAUDE.md`: change both in the same session.** Its
+  examples are deliberately made up; never illustrate it with a real open bug: this repo is public.
+- **Friday, before stand-up:** for **every** dev's task with `status = review` and a `pr` number, check the
+  PR on GitHub; merged into `develop` → set `done` (with `if_version`). Change nothing else on another
+  dev's task. This keeps the board right for the devs who tick by hand.
+
+🔒 **No detail of a security issue not yet live on `staging`, in any public frontend artifact** (see Monday above).
+
+🔒 **No patient data, credentials or demo logins on the board.** This repo is public and carries the
+board link; access control protects the board, but the rule is set before anyone is tempted.
+
+⚠️ The board is a claude.ai artifact. The dev's own claude.ai account must have **edit (Contributor)
+access** to it, shared by @Bastoh from the page's Share menu; with view access the assistant can read
+the list but every write is refused.
+
+---
+
 ## 4. Session Ritual
 
 ### Session start — in this exact order
@@ -204,6 +313,9 @@ Slack, not a doc in this repo, not an assumption in code.
 2. **Read `HANDOFF.md`** — shared state, In Flight claims, backend contract notes, and the
    **📥 Cross-Lane Asks inbox. Check your own rows there before picking work** — it is the only place
    that answers *"is anything waiting on me?"*, and an open row may outrank your plan for the day.
+2b. **Read this week's tasks on the 📋 Stand-up Board** (the *Weekly Stand-up Board* section above) for this dev, and
+   say what is still open on their list. It is what they committed to on Monday. Before that, set
+   `done` on any of their `review` tasks whose PR has since merged.
 3. **Read _every_ per-dev log — `HANDOFF-<Name>.md` for ALL devs, not just this one.**
    ⚠️ Reading only your own **fails silently.** Nothing errors; you simply miss what the other dev
    did, duplicate their work, or contradict a decision they already made. This is the single
@@ -248,6 +360,7 @@ It is written for both of you.
 
 1. Confirm what was completed and what remains.
 2. **Update `HANDOFF-<YourName>.md`** — new dated entry at the top.
+2b. **Tick your 📋 Stand-up Board tasks** — `review` for a PR opened this session, `done` for one merged.
 3. **Update `HANDOFF.md`** if durable state changed (In Flight rows, env/deploy facts, backend
    contract notes).
 4. **Update `docs/ARCHITECTURE.md`** if routes, components, state, or the API layer changed.

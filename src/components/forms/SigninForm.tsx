@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, useRef, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -11,8 +11,11 @@ import { TextField } from './TextField';
 import { AuthCard } from './AuthCard';
 import { MailIcon } from './AuthIcons';
 import { authPrimaryBtn } from './authStyles';
+import { useHydrated } from '@/hooks/use-hydrated';
+import { useLeaving } from '@/hooks/use-leaving';
 import { roleDashboardPath, passwordFlowPath } from '@/lib/router';
 import { formatApiError } from '@/lib/api';
+import { sessionExpiryMessageFor } from '@/lib/session-expiry-code';
 import type { User } from '@/types/auth';
 
 const schema = z.object({
@@ -29,16 +32,30 @@ interface SigninFormProps {
   orgLogo?: string;
 }
 
-export function SigninForm({ loginType, orgSlug, orgName, orgLogo }: SigninFormProps) {
+function SigninFormInner({ loginType, orgSlug, orgName, orgLogo }: SigninFormProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [serverError, setServerError] = useState('');
+  // Busy until the next page shows (w5-b6); see use-leaving.ts.
+  const [leaving, leave] = useLeaving();
   const [redirectMsg, setRedirectMsg] = useState('');
+  // The staff-redirect countdown; cleared if the user leaves first, so it can
+  // never fire a router.push from a page that is gone.
+  const countdown = useRef<ReturnType<typeof setInterval> | null>(null);
+  useEffect(() => () => { if (countdown.current) clearInterval(countdown.current); }, []);
+  // Build 5 / FLAG-044 — landed here after `middleware.ts` or `client-api.ts`
+  // ended a lapsed session (idle > 15 min, or the 12h cap). `reason` is the
+  // plain param (`idle` | `max_age`), never the raw backend code.
+  const expiryReason = searchParams.get('reason');
+  const expiryMessage = sessionExpiryMessageFor(expiryReason);
 
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<FormData>({ resolver: zodResolver(schema) });
+  // FLAG-057: no native (pre-hydration) submit — see use-hydrated.ts.
+  const hydrated = useHydrated();
 
   async function onSubmit(data: FormData) {
     setServerError('');
@@ -63,10 +80,15 @@ export function SigninForm({ loginType, orgSlug, orgName, orgLogo }: SigninFormP
       const msg = (n: number) =>
         `Staff accounts must sign in via their organisation portal. Redirecting in ${n}s…`;
       setRedirectMsg(msg(secs));
-      const iv = setInterval(() => {
+      // Busy for the countdown: a second click used to start a second countdown
+      // and a second redirect (review of #226).
+      leave();
+      if (countdown.current) clearInterval(countdown.current);
+      countdown.current = setInterval(() => {
         secs--;
         if (secs <= 0) {
-          clearInterval(iv);
+          if (countdown.current) clearInterval(countdown.current);
+          countdown.current = null;
           router.push(`/${json.org_slug}/signin`);
         } else {
           setRedirectMsg(msg(secs));
@@ -94,7 +116,10 @@ export function SigninForm({ loginType, orgSlug, orgName, orgLogo }: SigninFormP
       setServerError('Signed in, but your organization could not be determined. Please use your organization portal.');
       return;
     }
-    router.push(roleDashboardPath(user.role, slug));
+    leave();
+    // replace, not push: the sign-in page leaves history, so browser Back from
+    // the dashboard can't show a signed-in user the form from cache (w5-b6 group 3c).
+    router.replace(roleDashboardPath(user.role, slug));
   }
 
   const isOrg = loginType === 'org';
@@ -126,7 +151,7 @@ export function SigninForm({ loginType, orgSlug, orgName, orgLogo }: SigninFormP
       orgLogo={isOrg ? orgLogo : undefined}
       backHref={isOrg && orgSlug ? `/${orgSlug}` : '/'}
     >
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-[18px]">
+      <form method="post" onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-[18px]">
         <TextField
           label={emailLabel}
           icon={<MailIcon />}
@@ -161,6 +186,14 @@ export function SigninForm({ loginType, orgSlug, orgName, orgLogo }: SigninFormP
           </div>
         )}
 
+        {expiryMessage && !serverError && (
+          <div
+            role="status"
+            className="rounded-[10px] border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-700"
+          >
+            {expiryMessage}
+          </div>
+        )}
         {serverError && (
           <div className="rounded-[10px] border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {serverError}
@@ -172,8 +205,8 @@ export function SigninForm({ loginType, orgSlug, orgName, orgLogo }: SigninFormP
           </div>
         )}
 
-        <button type="submit" disabled={isSubmitting} className={`${authPrimaryBtn} !mt-6`}>
-          {isSubmitting ? 'Signing in…' : 'Sign In'}
+        <button type="submit" disabled={!hydrated || isSubmitting || leaving} className={`${authPrimaryBtn} !mt-6`}>
+          {isSubmitting || leaving ? 'Signing in…' : 'Sign In'}
         </button>
       </form>
 
@@ -183,12 +216,20 @@ export function SigninForm({ loginType, orgSlug, orgName, orgLogo }: SigninFormP
           <div className="rounded-[10px] border border-[rgba(0,117,255,0.15)] bg-chip px-4 py-[14px]">
             <p className="text-center text-[12.5px] leading-[1.55] text-[#1a4b8c]">
               <strong>Notice:</strong> HealthClouda accounts cannot be created online. Please visit the
-              reception desk at {isOrg ? 'your organisation clinic' : 'any registered clinic'} — admin staff
+              reception desk at {isOrg ? 'your organisation clinic' : 'any registered clinic'}, where staff
               will create your login.
             </p>
           </div>
         </div>
       )}
     </AuthCard>
+  );
+}
+
+export function SigninForm(props: SigninFormProps) {
+  return (
+    <Suspense>
+      <SigninFormInner {...props} />
+    </Suspense>
   );
 }

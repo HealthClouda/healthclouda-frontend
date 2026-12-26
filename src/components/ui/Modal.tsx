@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { useEffect, useId, useRef } from 'react';
+import { clearErrorToasts } from '@/store/toast';
 
 type IconColor = 'primary' | 'success' | 'warning' | 'danger' | 'purple';
 
@@ -25,32 +27,73 @@ const SIZE = {
 const ICON_COLOR: Record<IconColor, string> = {
   primary: 'bg-chip text-primary',
   success: 'bg-success-bg text-success',
-  warning: 'bg-warning-bg text-warning',
+  // warning-strong: plain warning on its pale chip is ~2.9:1, under the 3:1 icons need.
+  warning: 'bg-warning-bg text-warning-strong',
   danger: 'bg-danger-bg text-danger',
   purple: 'bg-purple-bg text-purple',
 };
 
 export function Modal({ open, onClose, title, description, icon, iconColor = 'primary', children, size = 'md', footer }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  // Per dialog: two open at once must not share aria ids (FLAG-201).
+  const titleId = useId();
+  const descriptionId = useId();
 
-  // Close on Escape
+  // Close on Escape. Capture phase + stopPropagation: a dialog opened over a
+  // SlidePanel must take the Escape for itself, or one press closes both
+  // (review of #225).
   useEffect(() => {
     if (!open) return;
-    function handler(e: KeyboardEvent) { if (e.key === 'Escape') onClose(); }
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+    function handler(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      onClose();
+    }
+    window.addEventListener('keydown', handler, true);
+    return () => window.removeEventListener('keydown', handler, true);
   }, [open, onClose]);
 
-  // Focuses the panel once on open — not a real focus trap (Tab still walks
-  // out into the page behind) and doesn't restore focus to the trigger on
-  // close. Pre-existing gap, logged as FLAG-201.
   useEffect(() => {
-    if (open) panelRef.current?.focus();
+    if (open) clearErrorToasts();
   }, [open]);
 
-  if (!open) return null;
+  // FLAG-201: on open, the cursor goes to the first text box (else the dialog),
+  // the page behind stops scrolling, and Tab stays inside; on close, focus goes
+  // back to whatever opened it.
+  useEffect(() => {
+    if (!open) return;
+    const trigger = document.activeElement as HTMLElement | null;
+    const panel = panelRef.current;
+    const field = panel?.querySelector<HTMLElement>('textarea, input:not([type="hidden"]), select');
+    (field ?? panel)?.focus();
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
 
-  return (
+    function trap(e: KeyboardEvent) {
+      if (e.key !== 'Tab' || !panel) return;
+      const items = [...panel.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )];
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const at = document.activeElement;
+      if (e.shiftKey && (at === first || at === panel)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+    }
+    panel?.addEventListener('keydown', trap);
+    return () => {
+      panel?.removeEventListener('keydown', trap);
+      document.body.style.overflow = overflow;
+      if (trigger && document.contains(trigger)) trigger.focus();
+    };
+  }, [open]);
+
+  if (!open || typeof document === 'undefined') return null;
+
+  // Rendered onto <body>: inside a page wrapper such as `space-y-4` the overlay
+  // took a 16px bottom margin and stopped short of the window bottom (w5-b6).
+  return createPortal(
     <div className="fixed inset-0 z-40 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div
@@ -66,8 +109,8 @@ export function Modal({ open, onClose, title, description, icon, iconColor = 'pr
         ref={panelRef}
         role="dialog"
         aria-modal
-        aria-labelledby="modal-title"
-        aria-describedby={description ? 'modal-description' : undefined}
+        aria-labelledby={titleId}
+        aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={`hc-modal-in relative w-full ${SIZE[size]} bg-white rounded-card shadow-modal max-h-[90vh] flex flex-col focus:outline-none`}
       >
@@ -89,9 +132,9 @@ export function Modal({ open, onClose, title, description, icon, iconColor = 'pr
               {icon}
             </div>
           )}
-          <h2 id="modal-title" className="font-body font-black text-base text-ink text-center">{title}</h2>
+          <h2 id={titleId} className="font-body font-black text-base text-ink text-center">{title}</h2>
           {description && (
-            <p id="modal-description" className="text-[12.5px] text-text-soft text-center mt-1.5">{description}</p>
+            <p id={descriptionId} className="text-[12.5px] text-text-soft text-center mt-1.5">{description}</p>
           )}
 
           {children && <div className="mt-[18px]">{children}</div>}
@@ -103,6 +146,7 @@ export function Modal({ open, onClose, title, description, icon, iconColor = 'pr
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

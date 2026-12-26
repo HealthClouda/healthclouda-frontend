@@ -34,8 +34,9 @@ Point 3 has a consequence specific to us and worth stating loudly:
 
 🔴 **This repository is PUBLIC.** The backend's is private. Anything that lands here — a Playwright
 baseline PNG, a fixture, a `.env.example`, a pasted payload in a PR description — is world-readable
-**forever**, including after deletion. From the moment the beta backend holds real records, the T5
-design harness must never be pointed at it. This constraint does not exist on the other side of the
+**forever**, including after deletion. From the moment the beta backend holds real records, the
+Playwright checks in `e2e/contract/` must never be pointed at it (the screenshot baselines that
+made this rule urgent were removed 2026-11-21, FLAG-235; Playwright's run reports still hold screenshots). This constraint does not exist on the other side of the
 seam and cannot be inherited from their documents.
 
 ### Which environment must each item be true on?
@@ -90,7 +91,7 @@ builds `/${orgSlug}/patient`, so login is refused rather than navigating to `/un
 
 **Two consequences that make this Tier 1 rather than a bug:**
 - **DASH-6 has never been rendered by anyone.** It is built, merged, and unobserved.
-- **FLAG-226 cannot be settled without it** (item 6) — and FLAG-226 is a candidate P0.
+- ~~**FLAG-226 cannot be settled without it** (item 6)~~ FLAG-226 was settled on 16 Nov another way: not a leak (item 6).
 
 **Done when:** a patient signs in on the general portal and reaches their dashboard, verified against
 `api-dev` with a real patient token.
@@ -113,7 +114,7 @@ builds `/${orgSlug}/patient`, so login is refused rather than navigating to `/un
 > sign in will see **two em dashes**. Found from the schema without credentials; needs one live
 > capture to confirm.
 >
-> **One out-of-band message closes this item, FLAG-231 and item 6 (FLAG-226) together.** It is the
+> **One out-of-band message closes this item and FLAG-231 together** (item 6, FLAG-226, closed 16 Nov). It is the
 > cheapest remaining Tier-1 action in this file. Row raised in `HANDOFF.md`'s 📥 Cross-Lane Asks.
 
 ---
@@ -206,8 +207,10 @@ pressing Back after logout is not a thing a unit test observes.
 
 ---
 
-### 6. **FLAG-226 — `?my=true` on `/episodes/` is undocumented, and may be returning other patients' rows** · 🔨
-❗ **OPEN — a candidate P0, and it is unmeasured.**
+### 6. ~~**FLAG-226 — `?my=true` on `/episodes/` is undocumented, and may be returning other patients' rows**~~ · ✅
+✅ **CLOSED 2026-11-16: not a leak.** Backend source on `develop` and `staging` scopes a patient's episodes
+to their own, and an in-app probe on api-dev as a patient returned only that patient's episodes. Not yet
+captured on staging. Detail in FLAG-226. *(History below kept as written.)*
 
 The schema documents *field* visibility for patients in prose (*"NO clinical_notes, NO
 treatment_plan"*) and says nothing about **row** scoping. So patients are expected callers and the
@@ -215,10 +218,10 @@ silence is specifically about *which rows come back*. If `?my=true` is silently 
 undocumented params on this API **are** silently ignored, that is FLAG-004's whole story — a patient
 sees other patients' episodes.
 
-⚠️ **Blocked on item 2:** settling it needs a live patient token, which needs #100.
+~~⚠️ **Blocked on item 2:** settling it needs a live patient token, which needs #100.~~
 
-**Done when:** a live capture as a real patient shows only that patient's rows — or, if it does not,
-this becomes a P0 and the beta date is the thing that moves.
+~~**Done when:** a live capture as a real patient shows only that patient's rows — or, if it does not,
+this becomes a P0 and the beta date is the thing that moves.~~ Closed 16 Nov, see above.
 
 ---
 
@@ -315,8 +318,8 @@ in the repo and it has one root cause, so it is one item repeated seven times.
 | **FLAG-216 / 219** | Create endpoints return their input without an `id`, twice | ⚠️ **FLAG-216 was wrong** — `POST /patients/` does return `{patient:{id, healthclouda_id}}`; the *schema* documents the request serializer as the response. Re-scoped in backend PR #160 |
 
 **Done when (the tier, not each row):** every dashboard's stat tiles and tables are typed from a
-**captured live payload** pasted into the PR, and the em-dash render is asserted against — the T5
-harness is what catches this class and it now covers **five of six** roles — Nurse was added 2026-09-04 and **came back clean** (11/11 fields). Only **Patient** is uncovered, for want of credentials.
+**captured live payload** pasted into the PR, and the em-dash render is asserted against — `e2e/contract/dashboards.spec.ts`
+(formerly the T5 harness) is what catches this class and it now covers **five of six** roles — Nurse was added 2026-09-04 and **came back clean** (11/11 fields). Only **Patient** is uncovered, for want of credentials.
 
 🔄 **Update 2026-09-04 — the count went UP, and the method changed.** Backend #161 published the stats response bodies, so a **presence check needs no credentials any more**. That found **FLAG-231**: two of four Patient tiles read fields `/patients/me/dashboard/` does not return. **The class now stands at five of six, not four of six.** Check the schema first because it is free, then render — a schema still cannot say what reached the screen, and per backend **FLAG-554** six fields in that same batch publish with the wrong *type*, which is more dangerous than an absence because it removes the reason to measure.
 
@@ -342,8 +345,8 @@ harness is what catches this class and it now covers **five of six** roles — N
 ## 🟢 Tier 4 — Accessibility, before it is a retrofit (T8)
 
 `FLAG-011` dashboard tokens fail WCAG AA · `FLAG-014` brand blue fails AA behind white text ·
-`FLAG-015` table row-action buttons fail AA · `FLAG-201` `Modal` focus handling is nominal, not a
-real trap · `FLAG-202` entrance animations have no `prefers-reduced-motion` guard · `FLAG-204`
+`FLAG-015` table row-action buttons fail AA · ~~`FLAG-201`~~ `Modal` focus (done 2026-12-20, #239) ·
+`FLAG-202` entrance animations have no `prefers-reduced-motion` guard · `FLAG-204`
 persistent toasts have no cap, dedupe or dismiss-all.
 
 **Why not Tier 5:** contrast and focus traps are not cosmetic in a system nurses use on a ward at

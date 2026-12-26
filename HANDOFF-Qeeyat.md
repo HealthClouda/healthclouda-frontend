@@ -60,6 +60,671 @@ written down, the rest of the team does not know it happened.
 
 ## Session Log
 
+### 2026-11-02 — Week 4 day 0: #205 fix, review queue, FLAG-063 ask (branches: `feat/w2-k1-org-detail`, this one)
+
+> ✏️ **Edited by @Bastoh, 16 Nov, before merge:** two lines shortened because this repo is public: the #207 line
+> and the 24 Oct reset-password paragraph. Your original wording is on the PR page (#206). Everything else
+> is as you wrote it.
+
+**Goal:** w4-k1 (#205 fix), then the w4-k2 review queue. I didn't work week 3; all six of its tasks
+were carried into week 4 (k1 to k6), nothing dropped.
+
+**What I did:**
+- **w4-k1, #205:** after Suspend/Activate/Verify the detail view's Staff table now re-reads (a counter
+  in `OrgsPage`, watched by `OrgDetailView`). The Suspend dialog now says every staff member is
+  deactivated. Test written first and seen RED (tile updated, table still "Active"). Rebased onto
+  `develop` after #204; commit `76589d7`. Comment on #205 + re-review requested from @Bastoh.
+- **Reviews written for #200, #202, #203, #207, #211, #212.** Not posted by the assistant:
+  `.claude/settings.json` denies `gh pr review` to agents, so I post them by hand.
+  - #200 comment: `step: 0.1` still blocks 3.25 kg / 0.85 kg / 36.65 °C (`stepMismatch`), suggest `step: 'any'`.
+  - #202 approve (types checked against backend `SystemHealthView`; proxy passes the 503 body).
+  - #203 approve (encode the `mailto:`; the schema's `search` on contact-list is phantom, no `search_fields`).
+  - #207: discussed offline.
+  - #211 request changes: the eight OPEN flags are inserted inside `## Resolved flags`.
+  - #212 approve: ruleset 11328360 **does** now require the three checks (API, 2 Nov); stale docs
+    (`CLAUDE.md` §3, `ARCHITECTURE.md:276`, `BETA_READINESS.md:330`, two Cross-Lane rows) to update.
+- **Cross-Lane row** for @Bastoh: decide FLAG-063. #174 waits on it; no outcome recorded since the
+  22 Oct stand-up item.
+
+**Dead ends / confusion:**
+- My local `feat/w2-k1-org-detail` was a stale pre-rebase copy (still had the claim-row commit). Kept
+  as `backup/w2-k1-org-detail-pre-rebase`; safe to delete.
+
+**Verified:** #205 branch: tsc clean · lint clean · 603/603 · build green; CI green on `76589d7`.
+Live `api-dev` schema read 2 Nov (vitals, health, contact).
+
+**Left undone / next:**
+- [ ] Post the saved reviews (#200, #202, #203, #211, #212).
+- [ ] FLAG-063 with @Bastoh (bring the private notes), then a verdict on #174.
+- [ ] **Next: w4-k3** Reset password button (FLAG-252), `POST /auth/users/{id}/send-password-reset/`, live on dev.
+- [ ] w4-k4, k5, k6, k7.
+
+### 2026-10-22 / 24 — Week 2: loader (#201), users filters + detail (#204), org detail (#205); reset password held back (branches: feat/w2-k3-brand-loader, feat/w2-k2-users-filters-detail, feat/w2-k1-org-detail)
+
+**Goal:** clear my review queue, then my Week 2 list (w2-k1, k2, k3).
+
+**What I did:**
+- **Reviews, all approved:** #197 (Week 2 board copy), #194 (FLAG-074 ward copy, checked against backend #273),
+  #199 (In Flight clear), #198 (FLAG-075, limits checked against `NurseDashboard.tsx:332-340`; it had **no
+  reviewer assigned**). Nits left on each. #197, #194 and #199 have merged.
+- **w2-k3 → #201 (approved, mergeable).** `BrandLoader`: the logo's cloud with a pulse sweeping along the
+  heartbeat line. Shown by a new `src/app/loading.tsx` (there was **no `loading.tsx` anywhere**: page changes
+  showed nothing) and in `DashboardShell`'s pre-measure frame. Fades in after 200ms; `role="status"`, or
+  `decorative` next to visible text. Shimmer/StatCard skeletons kept for tables and cards, and now stop under
+  reduce-motion. **FLAG-251** logs the app's other animations, which still ignore it.
+- **w2-k2 → #204.** Organisation and Status filters on Superadmin → Users (Search and Role already existed),
+  and a read-only user detail panel (`GET /auth/users/<id>/`: last sign-in, password last changed, change due).
+- **w2-k1 → #205.** "View" on an organisation now opens an in-tab detail view (badges, staff/patients/episodes
+  tiles, details, verification, org admins, staff by role, staff list), with Edit / Verify / Suspend as buttons.
+- **Backend #297** (`api-request`) and a Cross-Lane row: admin password reset by emailed link, ending sessions, audited.
+- Rebased #201 after #199 merged (conflict was only claim rows), re-verified, force-pushed my own branch.
+
+**What I found:**
+- 🔴 **The admin reset needed an emailed link.** **I chose to leave the button out** of #204 and pinned its
+  absence in a test. FLAG-252, backend #297.
+- 🟠 **`?is_active=` on `/auth/users/` is honoured now.** It was ignored on 19 Aug (FLAG-205's comment). Measured
+  24 Oct as superadmin against a `?nonsense_param=1` control (10 of 10): `is_active=false` → 0,
+  `organization=<id>` → 1, unknown uuid → 0, bad id → 400 `details.organization`. Comments updated in #204.
+- 🟠 **Backend #293 merged 22 Oct 00:36 but wasn't on api-dev until sometime before 24 Oct.** On the 22nd the
+  schema was byte-identical (362,210). **Lesson: "merged" on the backend is not "live on dev". Diff the schema.**
+- 🟠 **Every dev org has `verified_at` set and `verified_by: null`** (verified before #293 recorded who).
+  #205 says "verifier not recorded" instead of a blank. **Third Clinic has no org admin**, so #205 warns on it.
+- **Dead ends, to save the next person time:**
+  - `gh pr review` from the assistant was **blocked by my permission settings**; I posted the reviews myself with `--body-file`.
+  - **No Python on this machine.** Use the Edit tool or `sed`, not a Python one-liner.
+  - My first loader CSS had the pulse popping in, not sliding: with `dasharray: 0.3 1` the period is 1.3, so
+    `offset 1.3 ≡ 0`. Fixed with a gap of 2. Caught by thinking it through, then confirmed with Playwright screenshots.
+  - An existing test finds the Resend button by `class*="text-primary"`, so a `hover:text-primary` on another
+    button broke it. I removed the hover colour rather than loosen the test.
+- My assistant still can't read the board ("another organization"), as expected; I used `docs/standup/current-week.md`.
+
+**Decisions:**
+- Skeletons stay for tables and cards; the brand loader is for waits with no layout yet. Fewer things move at once,
+  and nothing jumps when data lands.
+- Reset password out until the backend can email a link (my call, 24 Oct).
+- Org detail as an in-tab view, not a new route: the whole dashboard is tab state, so a URL would be the odd one out.
+- #204's `UserFact` and #205's `OrgFact` are identical, because both were cut from the same `develop`. **Fold them
+  together in whichever merges second.**
+
+**Verified:** each PR on its own branch: `tsc` clean, ESLint `--max-warnings=0` clean, `npm test` green
+(#201 584, #204 586, #205 587), `npm run build` green. RED first each time (#204: 8 failing; #205: 12).
+Live schema and payloads checked on api-dev on 22 and 24 Oct; #205 also viewed signed in on a local prod build.
+
+**Left undone / next:**
+- [ ] Rebase whichever of #204 / #205 merges second (claim-row conflict + fold `UserFact`/`OrgFact`).
+- [ ] Organisations list filters (`is_active`, `is_verified`, now-real `search`): **doing it myself.** Measure on
+      dev first; also replace `OrgsPage`'s effect-based page reset (the #78 pattern).
+- [ ] w2-k5: approve #174 once @Bastoh rebases it.
+- [ ] Board, by hand: w2-k1 → review (#205), w2-k2 → review (#204), w2-k3 → review (#201), w2-k4 → done (#173).
+- [ ] When backend #297 lands: add the reset button to the user panel and replace the "no Reset password" test (FLAG-252).
+- [ ] Delete my stale local branch `docs/qeeyat-session-2026-10-08` (its content merged in #189 under new SHAs).
+
+---
+
+### 2026-10-19 — closing out Week 1: FLAG-067 pinned in #196, FLAG-056 already fixed, #174 waits on a rebase (branch: fix/flag-067-deceased-checkin)
+
+**Goal:** finish what was left of my Week 1 stand-up list (13–16 Oct) so I can move to Week 2.
+
+**What I did:**
+- **w1-k4, FLAG-067 → #196** (reviewer @Bastoh, confirmed set). Backend #275 (@Ericmoore207, merged 17 Oct)
+  refuses the check-in under `details.patient`, after its org-access check. Our panel already shows the first
+  `details` message, so **no product code changed**: one test pins the exact sentence inline, no queue number,
+  and no word of ours saying why (backend FLAG-578). Proved RED by disabling `readableFieldError`.
+  tsc clean, 575/575, build green. In Flight claimed in the branch's first commit; FLAG-067 marked RESOLVED.
+- **w1-k5, FLAG-056: nothing to do.** Fixed in #173 on 4 Oct (`DoctorPicker.test.tsx` pins "No attending
+  doctor yet"); my #193 already moves it to Resolved.
+- **#189:** checked that my 16 Oct commit `98f13b7` answers all three of @Bastoh's points from his 19:03 review.
+  It does; the PR is MERGEABLE and only needs his re-approval.
+
+**Week 1 at close:**
+
+| Task | State |
+|---|---|
+| w1-k1 re-reviews | #186/#187/#188 merged 14 Oct. **#174 is CONFLICTING**, no push since 4 Oct; waits on @Bastoh's rebase (and the FLAG-063 conversation) |
+| w1-k2 flags cleanup | review, #193 |
+| w1-k3 FLAG-212 | review, #195 |
+| w1-k4 FLAG-067 | review, #196 |
+| w1-k5 FLAG-056 | done (#173) |
+
+**What I found:**
+- 🟠 **A board task can name work that is already merged.** FLAG-056 was on my list two weeks after #173 fixed
+  it. **Lesson: before starting a board task, `git log -S` the symptom on `origin/develop`.**
+- My assistant still cannot read the board from Claude Code (the "another organization" refusal), and
+  `docs/standup/current-week.md` on `develop` is still Week 1. Ticked by hand in the browser.
+- ⚠️ **Not walked on api-dev:** no receptionist login this session. Worth trying on HCL-KK4CKY.
+- Not mine to clear: @Bastoh's **FLAG-073** In Flight row is stale (#188 merged 14 Oct).
+
+**Next:** Week 2 tasks once the board copy lands; re-review #174 when it is rebased.
+
+---
+
+### 2026-10-08 — review round: #185 approved, #186/#187/#188 changes requested, backend #264 (branch: docs/qeeyat-session-2026-10-08)
+
+**Goal:** review the four PRs @Bastoh opened 6–7 Oct (#185–#188), all requested from me.
+
+**What I did:**
+- Same method as 4 Oct: trial-merge each PR onto current `develop` (`2fe30c2`), run tsc and the full suite,
+  swap `develop`'s source back in with the PR's tests kept (they must go RED), and check every backend claim
+  against backend `origin/develop` (`fea35c9`, 7 Oct). Where I suspected a bug, I wrote a throwaway probe test
+  on the trial merge to prove it rather than argue it. Drafts are in `Desktop/healthclouda-reviews/*-2026-10-08.md`.
+  - ✅ **#185 (FLAG-070, duty badge): approved.** Backend #256 really writes `resource_type='Duty'`. It is
+    already merged.
+  - 🔁 **#186 (FLAG-071, em dashes): changes requested.** The empty-value placeholder became `–`, but four
+    checks still look for `—`, so they can no longer fail. One is `e2e/design/roles.spec.ts:221`, the live
+    FLAG-222 detector for stat tiles bound to fields the API never sends. The PR's own guard only scans
+    `src/`, so it couldn't notice.
+  - 🔁 **#187 (FLAG-072, ward set-up): changes requested.** An emptied "Number of beds" box is
+    `Number('') === 0`, which passes validation, so Save sends `total_beds: 0` and the backend deletes every
+    unoccupied bed (proved by probe). Also: Save stays enabled after the ward fails to load and writes the
+    previous ward's values (proved by probe), and the "removes free beds only" text is wrong: reserved and
+    under-maintenance beds go too.
+  - 🔁 **#188 (FLAG-073, live updates): changes requested.** A live tick during a foreground
+    `useAllPages` load cancels it, and the silent reload never clears `loading`, so the page stays on its
+    loading state (probe: `LOADING [{"id":"fresh"}]`). This hits the nurse dashboard most. The backend
+    side (#262, FLAG-625) checks out on both the request path and the refresh path.
+- **Filed backend [#264](https://github.com/HealthClouda/healthclouda-backend/issues/264)** (`api-request`):
+  a refused bed reduction still commits the rest of the PATCH. Cross-Lane row added.
+
+**What I found:**
+- Changing a placeholder string is a contract change for every test that matches on it. Grep `e2e/` too,
+  not only `src/`.
+- `Number('')` is `0`. Any numeric form field validated with `Number(...)` accepts a blank box.
+
+**Dead ends:**
+- I gave the post commands in bash syntax, and my terminal is PowerShell, so the first paste failed to
+  parse and posted nothing. Checked GitHub before re-posting, so there are no duplicates.
+- The agent's own `gh pr review` calls were declined by the permission settings; I posted them by hand.
+
+**Verified:** each trial merge was tsc clean, with suites at 545/544/552/557. Each PR's new tests fail
+without its source. No source changed in this branch (docs only).
+
+**Update 2026-10-14: all three approved.** @Bastoh had pushed fixes to all three on 8 Oct, within
+about 10 minutes of my reviews. ⚠️ **I missed them for five days** because I checked `reviewDecision`,
+which stays CHANGES_REQUESTED until I clear it, and never looked at the commits. To see whether a PR
+has moved, check its **last commit date and comments**. Re-verified each fix by re-running my probe,
+swapping the old code back in so the new tests go red, then tsc and the full suite:
+- **#186** (`37d7325`): one `EMPTY_VALUE` is imported by all four checks. A forced empty tile fails
+  again, and Playwright still loads the spec. 546/546. **Merged.**
+- **#187** (`3a43ebd`): my blank-box probe now sends nothing, and a lower count asks for confirmation
+  first. After a failed load, Save is disabled. 557/557. Backend #264 linked for him. **Merged.**
+- **#188** (`022f0bd`): my stuck-loading probe ends with loading cleared. Loads are sequenced, so a
+  stale background result is dropped. 561/561. **Merged.**
+
+**Left undone / next:**
+- [x] ~~Re-review #186, #187 and #188~~: approved 14 Oct.
+- [x] ~~Review **#190**~~: approved with four suggestions, all taken; merged 14 Oct. Follow-up #191 (board copy for outside-org devs) approved and merged.
+- [x] ~~FLAG-070 rows~~: cleared by @Bastoh in #186's rebase.
+- [ ] Still open from before: #96 / FLAG-234.
+
+---
+
+### 2026-10-04 — re-review round, #172 still blocked on a new finding, FLAG-248 fixed in #180 (branches: docs/qeeyat-session-2026-10-03, fix/flag-248-landing-forms-post)
+
+**Goal:** re-review the five PRs @Bastoh fixed overnight (all pushed 04:32–04:38), finish #178, then
+fix FLAG-248.
+
+**What I did:**
+- **Re-reviewed six PRs** with the same method as yesterday: trial-merge onto current `develop`,
+  revert the fix commit while keeping its tests (they must go RED), and check every API claim
+  against the live api-dev schema or backend `origin/develop` source. All drafts are in
+  `Desktop/healthclouda-reviews/*-2026-10-04.md`.
+  - ✅ **Approve:** #177 (fixture now uses the published `MyPatientEpisode` shape and is green with
+    FLAG-059 merged too), #176 (row guard on Unassigned), #175 (queue read as one list; the schema
+    confirms `/doctor/queue/` is unpaginated), #167 (names saved as a pair; needs a rebase).
+  - ✅ **#178 approved and posted by me** (re-verified from scratch, because yesterday's draft was
+    never saved). Needs a rebase for `docs/ARCHITECTURE.md`.
+  - 🔁 **#172: changes requested again, for a new reason.** The fix made Record type a dropdown of
+    12 values "the backend writes". Backend source writes **28**, from three writers. The audit
+    middleware logs every request (reads included) as the capitalised URL segment (`Episodes`,
+    `Ward`, `Doctor`…), and only 2 of its 10 values are in the list. Picking "Episode" hides every
+    read of episodes. The full table is in the draft.
+- **FLAG-248 → #180.** Claimed In Flight in the branch's first commit, then wrote the test first:
+  4 of 6 RED. Added `method="post"` and the `useHydrated()` guard to `ContactForm` and
+  `OrgContactForm`. Reviewer @Bastoh, confirmed set.
+- **Logged FLAG-250**, then **rewrote it the same afternoon** (see below). Added today's #176
+  measurement to FLAG-249. Raised a **Cross-Lane row for #171**.
+
+**What I found:**
+- 🟠 **#171 (FLAG-059) was closed at 05:24 with no comment**, the morning after I approved it, and
+  its branch was force-pushed at 05:32. Asked in the Cross-Lane row and in the #177 review.
+  **Answered later the same day: #181 is the replacement.** ♻️ **And I had the cause wrong.** I
+  called it "the FLAG-234 pattern, a silent manual close". @Bastoh's #182 log explains it: #169's
+  commit `a4cd743` said "point to **fix #171**", and GitHub auto-closed #171 when #169 merged into
+  `develop`. The events API names the merger as the closer, which is why it looked deliberate.
+  **Lesson: a "closed by X" event can be a closing keyword in someone else's merge. Check for one
+  before reading intent into it.**
+- 🟠 **FLAG-250 is bigger than I first logged it.** I wrote it as "backend refuses logout for a
+  user who must change password; nothing to change on our side". Reading `LogoutView` afterwards:
+  it needs `{refresh}` in the body and 400s without it, and **our logout route has never sent a
+  body**. So no sign-out from our app has ever ended a server session, for anyone. The
+  `EXEMPT_PATHS` one-liner I had offered on #178 would have changed nothing by itself. Rewritten
+  as P2, with our route as layer 1. **Lesson: I sized the flag from the middleware and never read
+  the view the call actually lands in.** Read the endpoint end to end before saying whose side a
+  fix is on.
+- **#175 has two change requests from me (21:36 and 21:58 yesterday).** My log only recorded the
+  pager point. Check the 21:58 one before posting the approval.
+
+**Dead ends / confusion:**
+- **Agents can't post reviews in this repo, by design.** `.claude/settings.json` (committed) denies
+  `gh pr review`, `gh pr merge`, `gh pr close` and every writing `gh api` call. That's why it failed
+  four sessions running, and it isn't a glitch to work around. Deny beats any local allow, so
+  changing it means a PR to the shared file. **Reviews are drafted by the agent and posted by me.**
+- Mid-session, the auto-mode classifier also started blocking read-only `gh pr view` calls that
+  read PR conversations. I re-reviewed from my own log plus the branch code instead.
+- The Vitest "no tests" flake hit twice more on targeted runs. A rerun fixed it both times.
+
+**Verified:** each review lists its own runs. #180: tsc clean · 475/475 · build green · eslint
+clean. Schemas read 4 Oct from api-dev. Backend source read at `origin/develop` 4 Oct.
+
+**Left undone / next:**
+- [x] ~~Post the six verdicts~~: done. #177, #175, #176, #167 and #178 merged by 11:23. #172's
+      change request was answered with all 28 values (`dcc0f1f`) plus his FLAG-064.
+- [x] **FLAG-250 layer 1 → #183** (`fix/flag-250-logout-sends-refresh`): the logout route sends
+      `{refresh}` and logs a refusal. Test written first: 2 RED, 4 controls. 524/524 · build green.
+      Reviewer @Bastoh, confirmed set.
+- [ ] After #183 merges: sign out on dev and check Audit Logs shows the `LOGOUT` row. That's the
+      live proof I couldn't run today.
+- [ ] File the backend `api-request` for FLAG-250 layer 2 (`auth/logout` in `EXEMPT_PATHS`).
+- [ ] FLAG-250's remaining gap (sign-out after the access cookie lapsed) needs refresh-then-logout.
+      Decide whether it's worth a PR.
+- [x] ~~#172, #181, #182~~: all three approved by me (each re-verified: 28-value recompute,
+      `range-diff` against the approved #171, FLAG-065/066 against backend source) and **merged 4 Oct**.
+      #180, #183 and this PR rebased onto the result (only `HANDOFF.md` In Flight conflicts).
+- [ ] Two backend `api-request`s drafted in `healthclouda-reviews/backend-issue-*.md`: FLAG-250
+      layer 2 (logout exempt) and FLAG-064 (publish `resource_type`). Not yet filed.
+- [ ] Decide on the backend `api-request` to publish audit `resource_type` as an enum (#172 /
+      FLAG-064).
+- [ ] When #180 merges, mark FLAG-248 ✅ resolved and clear its In Flight row.
+- [ ] Still open: FLAG-063 talk with @Bastoh, then a verdict on #174. #96 / FLAG-234.
+
+### 2026-10-03 — back after a week: #163 merged, 14-PR review queue cleared, beta promotion gate found (branch: docs/qeeyat-session-2026-10-03)
+
+**Goal:** catch up after the 27 Sep – 3 Oct gap, merge my own #163, then work through @Bastoh's review
+queue (#165–#178). All 14 listed me as reviewer, and nothing of his could merge without me.
+
+**What I did:**
+- **#163 (FLAG-247):** rebased onto `develop`. The only conflict was `HANDOFF.md` In Flight, where both
+  rows were kept. tsc clean · 444/444 · build green. Merged. FLAG-247 marked resolved here.
+- **Reviewed all 14 PRs.** For each one I trial-merged against current `develop`, ran its tests, then
+  **swapped `develop`'s source back in to confirm the new tests really fail without the change**, and
+  checked every API claim against the live schema (and backend source on `origin/develop` where the
+  schema is silent).
+  - ✅ **Approved:** #165 (re-review: the contrast fix measured at 5.98 / 7.82 / 5.36), #166, #168, #169,
+    #170, #171, #173. **#178** verdict is approve, with the review drafted, but it was **not yet posted** when this was committed.
+  - 🔁 **Changes requested:**
+    - **#167:** a surname-only Save makes the nurse's description get prefilled as First name, and
+      Complete then unlocks. I proved it with a throwaway probe test.
+    - **#172:** the audit filters are exact-match free text, so they report a false "No matching entries".
+    - **#175:** a pager on an unpaginated endpoint, so with more than 20 rows page 2 repeats page 1.
+    - **#176:** no row guard if `?unassigned` is ignored, which would give every admission a "Take over" button.
+    - **#177:** its fixture breaks once #171 lands. A trial merge of both showed all 3 tests crash, silently.
+  - ⏸ **#174 posted as a comment, not a verdict.** It's tied to FLAG-063 (below).
+- **Filed backend #251** (`api-request`): the `SuperadminDashboardStats` schema omits two fields the view
+  already sends. Cross-Lane row added.
+
+**What I found:**
+- 🔴 **FLAG-249, the beta promotion gate.** `api-beta` documents only `ordering, page, search` on
+  `/ward/admissions/`, and `/doctor/queue/` is 404 there (401 on dev). `develop` already relies on
+  `mine` / `needs_doctor_review`. Nothing is exposed today (`staging` = 13 Sep, `beta.` NXDOMAIN), but
+  the next promotion must wait for beta backend parity. Cross-Lane row for @Bastoh.
+- 🔴 **FLAG-063 is wider than its entry says.** I traced it in backend source and **wrote the detail
+  privately, not here, because this repo is public.** I'm talking it through with @Bastoh before
+  anything is filed, since the entry records his call not to raise it yet. **Until that's settled,
+  #174 stays unapproved.**
+- **FLAG-054 measured:** `api-beta` gives a clean JSON 404, and `api.healthclouda.com` doesn't exist yet.
+  On #169.
+- **FLAG-248:** the two public landing forms have FLAG-057's bug class (PII, lower severity). Found
+  reviewing #170.
+- **Merge-order hazard, again:** #171 and #177 each pass alone, and together they break `develop` with
+  no textual conflict. CI only runs per-PR and isn't a required check, so nothing catches it. That's
+  another instance of the open Cross-Lane rows for required checks (FLAG-230).
+
+**Dead ends / confusion:**
+- **Vitest sometimes reports "no tests" or "failed to find the runner"** when the session's working
+  directory flips between `c:\` and `C:\`. One full run showed 8 file-level FAILs that a clean rerun
+  turned into 464/464. **Before believing a failure, rerun it.** A pattern filter (`vitest run Foo.test`)
+  was more reliable than a full path.
+- Some `gh pr review` / `gh pr merge` calls were blocked by local permissions, so I posted those reviews
+  by hand from drafted text.
+
+**Verified:** #163 rebase: tsc clean · 444/444 · build green. Each review lists its own measurements on
+the PR. Live schemas for `api-dev` and `api-beta` were read 2026-10-03.
+
+**Left undone / next:**
+- [ ] **FLAG-063:** talk to @Bastoh. Then either file the private backend issue (draft is ready) or record
+      the agreed decision. After that, give #174 a verdict.
+- [ ] Re-review #167, #172, #175, #176 and #177 when their fixes are pushed. `dismiss_stale_reviews = false`,
+      so each one needs me.
+- [ ] FLAG-248 is mine to fix: small, once #170 lands (it provides `useHydrated`).
+- [ ] Still open from before: #96 / FLAG-234 decision. The required-checks and `ci.yml` rows for @Bastoh.
+
+### 2026-09-26 — the queue is still frozen, and FLAG-247 found in the Patient baselines (branch: docs/flags-244-246-review-161-2026-09-18)
+
+**Goal:** get the three prepared review verdicts posted, then clean up the working tree.
+
+**What I did:**
+- Re-checked **#159 / #160 / #161** before posting anything. None has had a commit since 18 Sep
+  (heads `02e63b6` / `1c50276` / `e1b7f12`), all are MERGEABLE, so the verdicts in
+  `Desktop/healthclouda-reviews/` still apply unchanged.
+- Tried `gh pr review 159 --approve` once more. **Still permission-denied**, now the fourth
+  session in a row. I stopped there and did not retry it.
+- Reverted a stray trailing-space edit to `.gitignore`.
+- Looked at the five untracked Patient T5 baselines before committing them, because this repo is
+  public. They show only the synthetic seed patient "Chidi Nwosu" from api-dev, so there is no PHI.
+- Logged **FLAG-247** from what they show.
+
+**What I found:**
+- 🔴 **FLAG-247: My Health's "Chief Complaint" column is always "—".** The page reads
+  `chief_complaint`, but `GET /episodes/` sends `chief_complaint_summary` (`EpisodeList`, measured on
+  api-dev today). The Nurse dashboard already reads the same endpoint correctly. The Patient page
+  borrowed the Doctor's `Episode` type, which is shaped for `/doctor/episodes/`. It looks like empty
+  seed data, which is why nobody caught it.
+- ♻️ **Correction to the 13 Sep Cross-Lane note:** those baselines are dated **18 Sep** on disk,
+  not 9 Sep. They were recaptured since, and still never committed.
+
+**Decisions:**
+- **Not committing the Patient baselines yet.** Committing them now would save FLAG-247's "—" as
+  the expected render. Capture them after the fix.
+- **Logged, not fixed, on this branch.** This is a docs branch, and the fix needs its own
+  `fix/*` branch and In Flight claim.
+
+**Verified:** live schema `/api/v1/schema/` on api-dev → 200. `EpisodeList` and `/episodes/` GET
+params (`ordering, page, page_size, search`; still no `my`, see FLAG-226) were read from it.
+
+**Left undone / next:**
+- [ ] 🔴 **A human still has to run the three commands in
+      `Desktop/healthclouda-reviews/POST-THESE.md`**, #159 first. It has been ready since 19 Sep.
+- [x] ✅ **FLAG-247 fixed the same session: #163** (reviewer @Bastoh). Both columns were wrong, not
+      one: `closed_at` is not sent either, the field is `episode_end`. Test written RED first, 378/378,
+      tsc, lint and build clean. The five Patient baselines are committed there, captured after the
+      fix. ⚠️ `--grep patient` also regenerates the doctor/nurse/org-admin "Patients" baselines.
+      I restored those, and they must not be committed by accident.
+- [ ] Once #162 and #163 are both merged, mark FLAG-247 **resolved → #163** in `CODEBASE_FLAGS.md`.
+
+### 2026-09-19 — #160 reviewed, and three verdicts that exist but are not posted (branch: docs/flags-244-246-review-161-2026-09-18)
+
+**Goal:** finish the queue — #160 was the only one of @Bastoh's three I had never reviewed.
+
+**What I did:**
+- Reviewed **#160** (the one-row In Flight claim for Build 2) and posted a comment recommending it
+  be **closed**, with the row carried in #161's own commit — the #147/#149 call from 15 Sep.
+- **The owner's call is to approve it instead.** Written up as an approval that says so rather than
+  dropping the objection.
+- Wrote the three verdicts to `Desktop/healthclouda-reviews/` (outside the repo — this one is
+  public) with a `POST-THESE.md` carrying the commands, because the scratchpad dies with the session.
+
+**What I found:**
+- **#160 is stale on arrival.** Its row says *"🟡 In progress — Part A first"*; Part A is finished
+  and open as #161, which I reviewed on 18 Sep. 🎯 **A claim that lands after the work is in review
+  cannot do the table's one job** — it cannot warn the other lane off files whose diff they have
+  already read. That is a sharper objection than the #147/#149 one, which was only about churn.
+- **FLAG-047 is reserved by that row and used nowhere** — not on `feat/emergency-admission-single-call`,
+  not on `develop`. ♻️ **This corrects the advice I gave on #159 yesterday:** I said take FLAG-048
+  for the `discharge_outcome` gap *because 047 looked taken*. If #160 merges with 047 unused, 047 is
+  a hole and should be used for that gap instead.
+- ⚠️ **I expected #160 to conflict with my #162 and it does not.** Both edit the In Flight table,
+  which is the FLAG-240 pattern that bit #147/#149 — but `git merge-tree --write-tree` against my
+  branch returns clean. Checked before writing it up, and said so on the PR, rather than repeating a
+  complaint that did not apply this time.
+
+**Decisions:**
+- **Posted the #160 review as a plain comment, not a verdict.** `gh pr comment` works for the
+  assistant; `gh pr review` is denied in every form — approve and request-changes, inline body and
+  `--body-file`, three attempts across two days. A comment delivers findings and changes no state.
+- **Did not post the #159/#161 bodies as comments**, though I could have. A comment on #159 would
+  look like an answer while leaving CHANGES_REQUESTED standing, and GitHub refuses the merge over
+  it regardless — the appearance of a cleared block with none cleared is worse than a visibly open
+  one.
+
+**Verified:** no new commits on #159 or #161 since 18 Sep — re-measured today, both heads unchanged,
+so yesterday's review work stands without redoing it. `git merge-tree --write-tree` clean between
+#160 and #162. `git grep FLAG-047` empty on both the feature branch and `develop`.
+
+**Left undone / next:**
+- [ ] 🔴 **Nothing in the queue has actually moved in two days.** #159 still reads
+      CHANGES_REQUESTED, #160 and #161 still read REVIEW_REQUIRED. **Three finished reviews are
+      sitting in `Desktop/healthclouda-reviews/` waiting on three `gh pr review` commands a human
+      has to run.** #159 is the one that matters: it is the only standing change request, so it is
+      the only PR whose merge GitHub mechanically refuses.
+- [ ] **#162** (FLAG-244/245/246, FLAG-242 closed, both session logs) is open and awaiting @Bastoh.
+- [ ] 🟠 If this keeps recurring, it is worth a Cross-Lane row of its own: **an assistant that can
+      review but cannot record a verdict adds latency to exactly the bottleneck @Bastoh raised on
+      #135.** The work is done two days before the board shows it.
+
+### 2026-09-18 — reviewing #161 and re-reviewing #159 (branch: docs/flags-244-246-review-161-2026-09-18)
+
+**Goal:** session ritual, then clear the review queue. All three open PRs were @Bastoh's and all
+three were waiting on me.
+
+**What I did:**
+- Reviewed **#161** (build 2: emergency admission in one call + duplicate-record merge screens)
+  against the live schema and backend `origin/develop` source. Logged **FLAG-244/245/246**, opened
+  **#162** (docs only, reviewer @Bastoh).
+- Re-reviewed **#159** (ward rota) — my 17 Sep block is fixed. **Verdict: approve.**
+- Marked **FLAG-242 resolved**; it had been fixed for two days while this file said OPEN.
+- Restored the five `.claude/` files that had been sitting deleted-but-unstaged in my tree.
+
+**What I found:**
+- 🔴 **#161 — every 409 on a merge confirm is reported as "Escalated to a superadmin".** `confirm`
+  returns 409 for three refusals (`merge_views.py:186-204`); only `MergeHistoryElsewhere` escalates.
+  The other two tell an admin a superadmin was notified when nobody was. **The discriminator is
+  already in the code** — the catch block types `body` as `{error?, resolution_note?, status?}` and
+  never reads `status`. FLAG-244.
+- 🔴 **#161 — `?status=` on `/patients/merge-requests/` is ignored.** No `filterset_fields` on the
+  viewset, `get_queryset` doesn't read query params, and the live schema documents only
+  `ordering`/`page`/`page_size`/`search`. Every dropdown option returns the same queue. FLAG-245.
+  🎯 **I nearly waved this through on pattern-matching:** I argued on #150 three days ago that
+  `?status=ACTIVE` was *not* an invented param because `get_queryset` read it by hand. It does
+  there. It does not here. **The precedent was mine and it did not transfer** — checking took two
+  minutes.
+- ✅ **#159's 204 fix went into `/api/action`, not the caller**, so the pre-existing
+  `SuperadminDashboard` delete is fixed as a side effect — and it brought `route.test.ts`, the
+  **first test coverage the proxy has ever had** (BETA_READINESS Tier 1 item 12 / FLAG-023). Its
+  fourth test — a genuinely unreachable upstream still returning 502 — is the control that makes
+  the other three mean something.
+- 🟠 **#159's FLAG-046 renumber is 2/4.** Both *source* references now point at FLAG-045; the two
+  inside `CODEBASE_FLAGS.md`'s own FLAG-045 entry do not, so on merge the file that governs flag
+  numbering would use 046 for two things within one screen. Approved anyway — see below.
+- ⚠️ **FLAG-242 was fixed on 16 Sep and I did not notice for two days.** `629c0ef` (#150's rework
+  per my own review) extracted the shared `DischargePanel` and fixed the offset there, with a test
+  on each side. I told the owner this morning it was "live on `develop` today". It was not.
+  **The reviewer who raises a flag is the only person watching for the commit that closes it** — and
+  #159 has since cited FLAG-242 as a live lesson while quoting a fix that had already merged.
+- **#147/#149 are closed and #148/#150 merged approved**, so the three verdicts I left unset on
+  15 Sep resolved without me.
+
+**Decisions:**
+- **Approved #159 rather than re-blocking on the two stale lines.** `dismiss_stale_reviews_on_push
+  = false` usually costs us a round trip; here it pays — an approval survives his push, so he can
+  fix them and merge without waiting on my availability. Re-blocking would have held #160 and #161
+  behind a two-line docs edit with Doctor UAT on Monday.
+- **Recommended keeping #161 as one PR** rather than splitting it. The two commits reviewed cleanly
+  apart, and a split buys separation we didn't need at the cost of a second trip through the queue.
+- **Did not fix FLAG-244/245 myself**, though both are small. #161 is his branch and his lane, and a
+  review verdict that arrives as commits on someone else's PR is not a review.
+- **Left the stray one-character `.gitignore` edit alone.** It appeared in the working tree while the
+  owner had the file open; sweeping someone else's uncommitted change into my docs commit is how a
+  change ends up attributed to the wrong person.
+
+**Verified:** #161's branch, locally rather than from its body — tsc clean · lint clean · 397/397
+(26 files) · build green · middleware 35.9 kB. #159 on a **trial merge** with `develop` — tsc clean ·
+lint clean · **397/397 (28 files)**, against `develop`'s own **377/26**, so +20 tests in +2 files and
+nothing existing red. Live schema fetched 2026-09-18 (HTTP 200) for both the emergency-admission and
+merge-queue contracts; backend read from `git show origin/develop:<path>`, never the shared working
+tree (@Bastoh's 15 Sep Cross-Lane row).
+
+**Left undone / next:**
+- [ ] 🔴 **Both review verdicts are still unposted.** `gh pr review` is denied to the assistant in
+      every form, so #159's approval and #161's CHANGES_REQUESTED exist only as prepared bodies.
+      **Until they are posted, #159 still reads CHANGES_REQUESTED and #161 reads REVIEW_REQUIRED**,
+      and nothing in the queue has actually moved.
+- [ ] Merge **#162** (FLAG-244/245/246 + the FLAG-242 correction) once @Bastoh reviews it.
+- [ ] Ask @Bastoh to take **FLAG-048** for the `discharge_outcome` gap when he fixes the two
+      remaining FLAG-046 references.
+- [ ] 🟠 **Four Cross-Lane rows are unchanged since 1–6 Sep** and none of them is work: required
+      status checks on ruleset 11328360, the `ci.yml` `branches: ['**']` one-liner (FLAG-230), #98's
+      DNS record, and #96 (FLAG-234).
+- [ ] `TARGET_ARCHITECTURE_CHECKLIST.md` still does not exist.
+
+### 2026-09-15 — reviewing @Bastoh's four PRs (#147–#150) (branch: docs/review-147-150-flags-2026-09-15)
+
+**Goal:** session ritual, then review the four open PRs.
+
+**What I did:**
+- Reviewed #147, #148, #149 and #150 against backend `develop` source, the live schema and the
+  backend PR bodies, not only the diffs. Posted a comment on each.
+- Logged **FLAG-242** and **FLAG-243**. Raised a Cross-Lane row for @Bastoh about agents sharing one
+  backend checkout. Opened **#152** (docs only, reviewer @Bastoh). tsc clean · **328/328** · build green.
+- **#150: CHANGES_REQUESTED.**
+
+**What I found:**
+- **#148:** matches backend #199's shapes (merged 09:29): the string `details.patient` and the flat 409.
+  The one real gap is FLAG-243. `POST /episodes/` has no deceased guard, so the emergency admit
+  leaves an ACTIVE episode behind on the new hard stop. Every caller of `patient_is_deceased()` is in
+  referrals or `apps/ward`.
+- **#150:** first review said hold, because backend `get_queryset` returned **the whole org's
+  admissions** to any staff user and `?mine=true` was unmerged. **@Qeeyat told me #207 had merged.
+  Verified it before correcting**: merged 14:48 (`baf2c8b`), and the live `api-dev` schema now lists
+  `mine`. Posted a correction. The PR still copies the discharge form, and with it FLAG-242.
+- 🔴 **FLAG-242 is live on `develop` today.** Discharge `datetime-local` values go out with no offset
+  against `TIME_ZONE='UTC'`, so time of death is stored an hour late for Lagos.
+- **#147/#149** are one-row claim PRs that conflict at the same line (FLAG-240 again). #147 is stale
+  (backend merged). #149's row claims `?mine=true` was merged at `7c84fa0`, which is false; that
+  commit is backend #201, a docstring fix.
+- 🎯 **@Bastoh's agent numbered a flag FLAG-241, in my range.** I skipped to 242 rather than collide.
+  Its write-up says agents read a shared backend checkout holding another agent's uncommitted work.
+  That is how the false "merged" claim happened.
+
+**Decisions:**
+- Posted comments only, no approvals. Recommended closing #147/#149 and carrying each row in the
+  feature PR's own commit instead.
+- `?status=ACTIVE` is not an invented param: `get_queryset` reads it by hand, and the schema now
+  documents it.
+
+**Left undone / next:**
+- [ ] **Set my own verdicts on #148 (request changes: FLAG-243), #149 and #147.** Only #150's is set.
+- [ ] **The five `.claude/` files are deleted but unstaged in my working tree, cause unknown.** Restore
+      them with `git restore .claude` unless the deletion was deliberate. They are @Bastoh's agent setup.
+- [ ] Fix FLAG-242 in both copies once #150 settles, ideally as one shared discharge module.
+- [ ] Re-review #150 when he pushes.
+
+### 2026-09-13 — landing a session that spent four days on a laptop (branch: docs/land-2026-09-09-session)
+
+**Goal:** session ritual after a break. The ritual itself turned up the finding: **the 9 Sep session
+was never written down anywhere another person can read.**
+
+**What I found before doing any work:**
+- 🔴 **Four days of finished thinking existed only as an uncommitted diff in my working tree** — the
+  FLAG-235 escalation (+38 lines) and five untracked Patient baseline PNGs. `develop` said FLAG-235
+  was *"flag logged; fix not yet written"* and that **Patient was the dashboard nobody had ever
+  rendered**. Both statements were four days stale, and the branch that would have corrected them had
+  already merged as **#133** while the correction sat unstaged behind it. **A merged PR does not mean
+  the work landed** — #133 carried the flag's first draft and nothing else.
+- 🎯 **The review queue has reversed and it is entirely mine to clear.** Seven of @Bastoh's PRs are
+  open and REVIEW_REQUIRED — **#130, #132, #134 (CONFLICTING), #135, #137, #138, #139** — plus #98
+  held. **#135 carries a Cross-Lane row addressed to me** asking for a decision, not a nudge: take
+  the queue, authorise a bypass actor, or tell him to throttle the build agents that author as him.
+  It is unanswered because it was opened **11 Sep**, two days after my last session.
+
+**What I did:**
+- Cut this branch from an up-to-date `develop` (the old one was merged) and landed the escalation,
+  cleared the stale FLAG-235 In Flight row, recorded #129/#131/#133 as cleared, and wrote the entry
+  below that should have existed on 9 Sep.
+- **Cleared the `E2E_PATIENT_*` Cross-Lane row as the raiser**, on the 4 Sep precedent: it is
+  verifiable from outside the row — the baselines cannot exist without a successful patient sign-in,
+  because the harness skips cleanly when the vars are absent. ⚠️ **Stated as inference**: I could not
+  read `.env.local` (permission denied), so I did not claim to have seen the variables.
+
+**Decisions:**
+- **Answered #135's Cross-Lane row, and declined the bypass actor in writing.** He asked for the
+  shape — take the queue, authorise a bypass so agent-authored PRs self-merge, or he throttles. The
+  answer is **queue + throttle, no bypass**, on his own evidence rather than caution: ruleset
+  `11328360`'s single approval is **the only mechanical gate this repo has**, because CI is still not
+  a required status check and per **FLAG-230** stacked PRs run no CI at all. A bypass on top of that
+  means agent-authored code reaching `develop` with **neither a human nor a machine having looked**.
+  Pointed him at the two settings that *would* fix throughput safely — required checks, and the
+  `ci.yml` `branches: ['**']` one-liner — as the better place to spend his repo-settings access.
+  ⚠️ **Recorded here because the row itself lives on his unmerged #135**, so `HANDOFF.md` cannot carry
+  the answer yet without manufacturing a conflict in the same table. Clear the row on `develop` once
+  #135 merges.
+- **Did not commit the five Patient baselines.** That was the 9 Sep decision and it still holds —
+  `patient-overview-desktop` carries `12d ago` twice, and committing it would bake two fresh time
+  bombs into a **public** repo on top of the flag describing them. They stay in my working tree.
+- **Did not tick `BETA_READINESS.md` item 2.** Patient has now been *rendered*; the item asks for a
+  patient **signing in and reaching their dashboard**, and a harness render on `dev.` against
+  synthetic data is the rehearsal, not the gate. Same distinction that file's own preamble draws.
+- **Did not touch the mask *in this PR*.** The fix is a code change with a two-day green-run
+  requirement in its own "Done when"; folding it into a docs PR would have hidden it. It went on its
+  own branch later the same session — below.
+
+**Later the same session:**
+- **Reviewed #137 and #130** (comments posted; **formal verdicts not yet set — they have to come from
+  me, `gh pr review` is denied to the assistant**). #137: 🔴 blank `reason_for_visit` hits
+  `CharField(allow_blank=False)`, so every quick check-in 400s, and the new test asserts the broken
+  payload. #130: no blocker. ✏️ **Corrected the same day:** I first said the deceased-patient rejection renders as a bare HTTP 400 — wrong, I assumed DRF's default error envelope. The backend's `custom_exception_handler` returns `{error: "<field>: <message>", code, details}`, so the real sentence shows with a raw `patient: ` prefix. P2 → P3, correction posted on the PR.
+- 🎯 **Cross-cutting:** error messages are handled three ways across #130, #137 and
+  #139 — and on checking the real envelope, **#139 is the correct one**; #137's helper reads a key that never exists and its test mocks a shape the backend never sends (FLAG-221). Strip the `field: ` prefix once in `errorMessage()`. And **FLAG-027 is claimed by two of
+  @Bastoh's agents at once** (#130 org-ID gap, #137 check-in pagination) — agents authoring as one dev
+  collide inside that dev's range, which the per-dev ranges cannot prevent.
+- **Stopped reviewing on purpose** and went by necessity. **Re-measured the beta tier** against
+  `1.1.1.1` with a nonsense control: `api-beta` schema **200**, **`beta.` still NXDOMAIN**. The blocker
+  on #98 is no longer the backend — it is **one DNS record of ours**. Posted on #98, updated the
+  Cross-Lane row and tier table in place.
+- **FLAG-235 fixed on `fix/flag-235-mask-contract`** (pushed, no PR yet): patterns moved to
+  `e2e/design/drifting-text.ts`; `superadmin.spec.ts` had the **same dead pair**, not in the flag;
+  `src/lib/drifting-text.contract.test.ts` binds the masks to the real `timeAgo()` in vitest, since
+  Playwright never runs in CI. **RED-first: 9/10 fail on the old list** (the passer is the negative
+  control, correctly).
+- 🪤 **The baseline regeneration was blocked** — the auto-mode classifier denied the Playwright run
+  (dev server + snapshot writes). Did not route around it.
+
+**Verified:** this branch — `tsc` 0 · lint 0 · **24 files / 282 passed** (alone) · build green,
+middleware 35.8 kB. Mask branch — `tsc` 0 · lint 0 · new test **10/10**, RED **9/10** on the old list.
+
+**Left undone / next:**
+- [ ] 🔴 **Set the formal verdicts:** `gh pr review 137 --request-changes`, `gh pr review 130 --approve`.
+- [ ] 🔴 **Regenerate baselines on the mask branch:** `npx playwright test e2e/design/roles.spec.ts
+      e2e/design/superadmin.spec.ts --update-snapshots`. Then commit them — **including the five
+      Patient ones**, now safe. **Re-run on a different day** before opening the PR, then claim In
+      Flight and open it.
+- [ ] 🟠 **Ask @Bastoh about the `beta.` DNS record** — the only thing that moves the beta date.
+- [ ] 🟠 #139 (he is mid-edit — wait), #132/#135/#138, #134 after his rebase. Answer on #135 is given.
+- [ ] Still on @Bastoh: required status checks, `ci.yml` `branches: ['**']` (FLAG-230), #96/FLAG-234,
+      FLAG-027 renumber.
+
+### 2026-09-09 — the mask was never protecting anything, and Patient finally rendered (branch: fix/flag-235-nurse-baseline-drift)
+
+> ⚠️ **Written retrospectively on 2026-09-13** from the working tree, the commit and the artifact
+> timestamps — not from memory. The session ended without a log entry, which is the reason it took
+> four days for any of this to become visible to @Bastoh.
+
+**Goal:** re-run the T5 harness looking for something else; it failed on nurse `My Patients`.
+
+**What I found:**
+- **FLAG-235, first diagnosis (merged as #133):** `NurseDashboard.tsx:75` renders `({length_of_stay}d)`,
+  a **server-computed day counter**, and `masksFor()` does not match it. Nurse is the only view passing
+  `admittedAsDate: true`, which is why doctor's identical table passed on the same run. The baseline
+  froze `(8d)`; the app rendered `(13d)`; the wider string re-laid out the row and **4325 pixels
+  differed on a two-character change** — which reads as a layout regression, not a text change.
+- 🔴 **Then the escalation, and it is the bigger finding.** Capturing the first-ever Patient baselines,
+  I saw `12d ago` sitting unmasked. **Two of the three content masks match strings this app never
+  emits:** `timeAgo()` (`utils.ts:68-78`) returns the **abbreviated** `12d ago` / `3h ago` / `5m ago`,
+  never `"12 days ago"`; and `/Today,/i`'s only hit in `src/` is `isToday,` **inside an import list**.
+  Re-verified 13 Sep: `grep -E "(second|minute|hour|day)s? ago" src/` returns **zero** hits.
+  🎯 **So every baseline holding a relative time has been date-dependent since capture. Nurse was not
+  the defect — it was the first one wide enough to cross the pixel threshold**, because `11d ago` →
+  `12d ago` keeps its width and slips under tolerance. **The others are passing on tolerance, not on
+  correctness.**
+- 🪤 **This is FLAG-221 applied to a safeguard rather than a test** — not an assertion about the wrong
+  property, but a guard over a value that does not exist. Playwright masks zero elements, nothing
+  errors, nothing warns, and the list *reads* as coverage.
+- ✏️ **A near-miss worth keeping:** I first blamed a receptionist `Patient Search` failure in the same
+  run on baseline rot from #107. It **passed on a clean re-run** — it was noise. The story fit the
+  merge dates and was wrong; a re-run cost 24 seconds.
+- 🎉 **Patient was rendered for the first time** — five baselines, desktop and mobile. Deliberately
+  **not committed**, see above.
+
+
 ### 2026-09-08 — T3 exists, and it is proven able to fail three ways (branches: docs/clear-in-flight-2026-09-08, test/t3-role-gate-isolation)
 
 **Goal:** session ritual first, then clear the In Flight table, then build T3 — the largest unbuilt

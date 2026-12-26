@@ -1,6 +1,8 @@
 'use client';
 
+import { createPortal } from 'react-dom';
 import { useEffect } from 'react';
+import { clearErrorToasts, useToastStore } from '@/store/toast';
 
 interface SlidePanelProps {
   open: boolean;
@@ -11,7 +13,28 @@ interface SlidePanelProps {
   footer?: React.ReactNode;
 }
 
+// FLAG-062 — how many panels are open right now. While any is, <body> carries
+// `data-panel-open` and the toaster moves clear of the panel (globals.css):
+// toasts sit bottom-right, where a panel's footer buttons are, and warning /
+// error toasts stay until dismissed, so one covered "Record outcome" on dev.
+let openPanels = 0;
+
 export function SlidePanel({ open, onClose, title, subtitle, children, footer }: SlidePanelProps) {
+  useEffect(() => {
+    if (!open) return;
+    clearErrorToasts();
+    openPanels += 1;
+    document.body.setAttribute('data-panel-open', '');
+    // Errors raised while this panel is open are about its form; once it
+    // closes they are stale, and they never time out (w5-b6, review of #225).
+    const openedAt = useToastStore.getState().seq;
+    return () => {
+      openPanels = Math.max(0, openPanels - 1);
+      if (openPanels === 0) document.body.removeAttribute('data-panel-open');
+      useToastStore.getState().clearErrorsSince(openedAt);
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     function handler(e: KeyboardEvent) { if (e.key === 'Escape') onClose(); }
@@ -19,9 +42,11 @@ export function SlidePanel({ open, onClose, title, subtitle, children, footer }:
     return () => window.removeEventListener('keydown', handler);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
+  // Rendered onto <body>: inside a page wrapper such as `space-y-4` the overlay
+  // took a 16px bottom margin and stopped short of the window bottom (w5-b6).
+  return createPortal(
     <>
       {/* Backdrop */}
       <div
@@ -64,6 +89,7 @@ export function SlidePanel({ open, onClose, title, subtitle, children, footer }:
           </div>
         )}
       </div>
-    </>
+    </>,
+    document.body,
   );
 }
