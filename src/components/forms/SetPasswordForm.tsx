@@ -14,6 +14,7 @@ import { ShieldIcon, MailIcon, CircleXIcon } from './AuthIcons';
 import { authPrimaryBtn } from './authStyles';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { formatApiError } from '@/lib/api';
+import { signinPath } from '@/lib/router';
 import type { SetupTokenInfo } from '@/types/auth';
 import type { Role } from '@/lib/config';
 import { useLeaving } from '@/hooks/use-leaving';
@@ -71,6 +72,10 @@ function Inner() {
 
   const password = watch('password', '');
   const password2 = watch('password2', '');
+  // Staff and superadmins can't sign in on the patients' page.
+  const signin = tokenState.phase === 'valid'
+    ? signinPath(tokenState.info.organization_slug ?? undefined, tokenState.info.role)
+    : signinPath();
   const canSubmit = passwordIsValid(password) && password === password2 && password2.length > 0;
 
   useEffect(() => {
@@ -97,7 +102,7 @@ function Inner() {
     const json = await res.json().catch(() => ({}));
     if (!res.ok) { setServerError(formatApiError(json)); return; }
     leave();
-    router.push('/signin');
+    router.push(signin);
   }
 
   // Expired-state self-service re-request (backend #68): always a generic 200,
@@ -194,10 +199,10 @@ function Inner() {
           Set a password to get started.
         </>
       }
-      backHref="/signin"
+      backHref={signin}
       backLabel="Back to Login"
       footer={
-        <Link href="/signin" className="inline-flex items-center gap-1.5 font-heading text-sm font-bold text-primary hover:underline">
+        <Link href={signin} className="inline-flex items-center gap-1.5 font-heading text-sm font-bold text-primary hover:underline">
           ← Back to Login
         </Link>
       }
