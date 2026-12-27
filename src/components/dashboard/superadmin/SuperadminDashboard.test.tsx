@@ -1712,7 +1712,7 @@ describe('w5-b6 group 3a — one address per screen', () => {
 describe('w5-b6 group 3c — layout', () => {
   it('top bar: a breadcrumb on an organisation page, and its first step goes back', async () => {
     await openOrgDetail();
-    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
     expect(within(crumbs).getByText('Demo Clinic').closest('li')).toHaveAttribute('aria-current', 'page');
     // Review of #233: the page keeps a level-1 heading while the breadcrumb shows.
     // Two in jsdom (no CSS): the breadcrumb's, and the phone-only one (group 5);
