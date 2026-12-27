@@ -70,6 +70,10 @@ describe('describeAudit: requests', () => {
     // Which part was opened is what an investigation asks.
     ['READ', `/api/v1/patients/${ID}/episodes/`, 'Patients', 'Viewed episodes', `Patients, record ${ID}`],
     ['READ', `/api/v1/superadmin/organizations/${ID}/credentials/${ID}/file/`, 'Superadmin', 'Viewed credentials file', `Superadmin console, record ${ID}`],
+    ['READ', '/api/v1/patients/me/appointments/', 'Patients', 'Viewed own appointments', 'Patients'],
+    ['READ', '/api/v1/patients/me/', 'Patients', 'Viewed own profile', 'Patients'],
+    // DELETE suspends a user and takes a patient off a hospital's list: nothing is deleted.
+    ['DELETE', `/api/v1/auth/users/${ID}/`, 'Auth', 'Removed in users', `Accounts, record ${ID}`],
     ['CREATE', '/api/v1/auth/users/', 'Auth', 'Created in users', 'Accounts'],
     ['UPDATE', `/api/v1/org-admin/staff/${ID}/status/`, 'Org-admin', 'Updated status', `Hospital admin, record ${ID}`],
     ['CREATE', `/api/v1/auth/users/${ID}/resend-setup-email/`, 'Auth', 'Request: resend setup email', `Accounts, record ${ID}`],
