@@ -1434,6 +1434,14 @@ describe('Superadmin — Users page: a suspended user (w5-b2, backend FLAG-647)'
     expect(within(pending).getByText('Invite pending')).toBeInTheDocument();
   });
 
+  it('says that activating somebody means a new password', async () => {
+    await openPage('Users', 'Sani Bello');
+    const row = screen.getByText('Sani Bello').closest('tr')!;
+    fireEvent.click(within(row).getByRole('button', { name: 'Activate' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Activate User' });
+    expect(dialog).toHaveTextContent("Sani Bello's old password will no longer work. We'll email them a link to set a new one.");
+  });
+
   it('offers Activate but not Resend on a suspended row', async () => {
     await openPage('Users', 'Sani Bello');
     const row = screen.getByText('Sani Bello').closest('tr')!;
