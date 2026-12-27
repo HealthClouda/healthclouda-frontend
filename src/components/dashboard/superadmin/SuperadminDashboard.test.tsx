@@ -1333,7 +1333,20 @@ describe('FLAG-061 — Audit Logs show who, what and why', () => {
   it('shows the reason and the record that was touched', async () => {
     await openPage('Audit Logs', 'Off-duty doctor named as attending on admission');
     expect(screen.getAllByText(/Admission/).length).toBeGreaterThan(0);
-    expect(screen.getByText('Patient HCL-A2XLXC')).toBeInTheDocument();
+    expect(screen.getByText('Viewed Patient HCL-A2XLXC')).toBeInTheDocument();
+  });
+
+  it('reads as sentences: no codes and no addresses', async () => {
+    dataGetMock.mockImplementation(async (path: string) => path.startsWith('/audit/logs/')
+      ? { count: 2, next: null, previous: null, results: [
+        { ...overrideEntry, id: 'a', user_email: 'anonymous', user_role: 'ANONYMOUS', action: 'UNAUTHENTICATED', resource_type: 'Doctor', resource_repr: 'UNAUTHENTICATED /api/v1/doctor/dashboard/', metadata: { status_code: 401 } },
+        { ...overrideEntry, id: 'b', action: 'UPDATE', resource_type: 'Organization', resource_repr: 'ZZ Test Hospital (HCL-NG-ZZ-TEST-AB12)', reason: 'Licence withdrawn', changes: { is_active: { old: 'True', new: 'False' } } },
+      ] } : { count: 0, next: null, previous: null, results: [] });
+    await openPage('Audit Logs', 'Suspended ZZ Test Hospital');
+    const table = screen.getByRole('table');
+    expect(table).toHaveTextContent('Not signed in');
+    expect(table).not.toHaveTextContent(/UNAUTHENTICATED|ANONYMOUS|anonymous|\/api\//);
+    expect(within(screen.getByLabelText('Action')).getByRole('option', { name: 'Not signed in' })).toHaveValue('UNAUTHENTICATED');
   });
 
   it('says "System" only when the entry really has no user', async () => {
@@ -1699,7 +1712,7 @@ describe('w5-b6 group 3a — one address per screen', () => {
 describe('w5-b6 group 3c — layout', () => {
   it('top bar: a breadcrumb on an organisation page, and its first step goes back', async () => {
     await openOrgDetail();
-    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
     expect(within(crumbs).getByText('Demo Clinic').closest('li')).toHaveAttribute('aria-current', 'page');
     // Review of #233: the page keeps a level-1 heading while the breadcrumb shows.
     // Two in jsdom (no CSS): the breadcrumb's, and the phone-only one (group 5);

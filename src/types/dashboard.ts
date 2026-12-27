@@ -999,6 +999,7 @@ export interface Prescription {
 // "System". `user_email` is '' for entries with no signed-in user.
 export type AuditAction =
   | 'CREATE' | 'READ' | 'UPDATE' | 'DELETE' | 'LOGIN' | 'LOGIN_FAILURE' | 'LOGOUT'
+  | 'UNAUTHENTICATED' | 'CROSS_ORG_ACCESS' | 'PASSWORD_RESET_BY_ADMIN' | 'SETUP_EMAIL_RESENT'
   | 'PERMISSION_DENIED' | 'PRINT' | 'RATE_LIMITED' | 'EXPORT' | 'SHARE';
 
 export interface AuditLogEntry {
@@ -1014,6 +1015,9 @@ export interface AuditLogEntry {
   reason: string;
   ip_address: string | null;
   created_at: string;
+  /** Superadmin only. `changed` alone for encrypted fields and records of care. */
+  changes?: Record<string, { old?: string | null; new?: string | null; changed?: boolean }>;
+  metadata?: Record<string, unknown>;
 }
 
 // ═══ Duplicate-patient merge queue (build 2 PR B — backend FLAG-373) ═══
