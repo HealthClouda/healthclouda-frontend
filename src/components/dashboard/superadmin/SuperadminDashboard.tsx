@@ -102,6 +102,24 @@ function FormSection({ title, children }: { title: string; children: React.React
 // Sizes come from the shared classes; see FormField.tsx for why a size is never
 // appended to inputClass (w5-b6).
 const inputClass = formInputClass;
+
+/** The reason box in both Suspend dialogs, user and organisation. */
+function SuspendReason({ value, onChange, error }: { value: string; onChange: (v: string) => void; error: string }) {
+  return (
+    <div>
+      <label htmlFor="suspend-reason" className="block text-xs font-medium text-text-soft mb-1">Reason (required)</label>
+      <textarea id="suspend-reason" rows={2} maxLength={500} value={value} onChange={(e) => onChange(e.target.value)} className={`${formInputClass} h-auto py-2`} />
+      <p className="text-[11px] text-text-soft mt-1">Recorded in the audit log.</p>
+      {error && <p role="alert" className="text-xs font-semibold text-danger mt-1">{error}</p>}
+    </div>
+  );
+}
+
+/** The server's message when it refused the reason itself, else undefined. */
+function refusedReason(e: unknown): string | undefined {
+  if (!(e instanceof ClientApiError) || e.status !== 400) return undefined;
+  return (e.data as { details?: { reason?: string[] } } | undefined)?.details?.reason?.[0];
+}
 const filterClass = formFilterClass;
 
 // ─── Search input (debounced) ───────────────────────────────────
@@ -546,6 +564,10 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
 
   const { toast } = useToast();
   const [confirm, setConfirm] = useState<{ org: OrgSummary; action: 'suspend' | 'activate' | 'verify' } | null>(null);
+  // Suspend needs a reason; cleared whenever the dialog opens or closes, as on Users.
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState('');
+  useEffect(() => { setReason(''); setReasonError(''); }, [confirm]);
   const [working, setWorking] = useState(false);
   const [formPanel, setFormPanel] = useState<{ mode: 'add' } | { mode: 'edit'; org: OrgSummary } | null>(null);
   const [form, setForm] = useState<OrganizationInput>(EMPTY_ORG_FORM);
@@ -654,12 +676,13 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
   async function runAction() {
     if (!confirm) return;
     setWorking(true);
+    let keepOpen = false;
     try {
       const path =
         confirm.action === 'suspend' ? ENDPOINTS.SA_ORG_SUSPEND(confirm.org.id)
         : confirm.action === 'activate' ? ENDPOINTS.SA_ORG_ACTIVATE(confirm.org.id)
         : ENDPOINTS.SA_ORG_VERIFY(confirm.org.id);
-      await apiAction(path, 'POST');
+      await apiAction(path, 'POST', confirm.action === 'suspend' ? { reason: reason.trim() } : undefined);
       // Spelled out: `${action}d` read "suspendd" and "verifyd".
       const done = { suspend: 'suspended', activate: 'activated', verify: 'verified' }[confirm.action];
       toast.success(`Organisation ${done} successfully`);
@@ -669,10 +692,16 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
         setStaffVersion((v) => v + 1);
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Action failed');
+      const fieldError = refusedReason(e);
+      if (confirm.action === 'suspend' && fieldError) {
+        setReasonError(fieldError);
+        keepOpen = true; // dialog stays open, text intact
+      } else {
+        toast.error(e instanceof Error ? e.message : 'Action failed');
+      }
     } finally {
       setWorking(false);
-      setConfirm(null);
+      if (!keepOpen) setConfirm(null);
     }
   }
 
@@ -831,7 +860,7 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
 
       <ConfirmDialog
         open={!!confirm}
-        onClose={() => setConfirm(null)}
+        onClose={() => { if (!working) setConfirm(null); }} // in flight: a refused reason must land in an open dialog
         onConfirm={runAction}
         loading={working}
         title={`${confirm?.action === 'verify' ? 'Verify' : confirm?.action === 'suspend' ? 'Suspend' : 'Activate'} Organisation`}
@@ -842,7 +871,12 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
             : `Are you sure you want to verify "${confirm?.org.name}"? It needs a facility registration licence that has not expired, uploaded in the Licences section of its page.`}
         confirmLabel={confirm?.action === 'suspend' ? 'Suspend' : confirm?.action === 'activate' ? 'Activate' : 'Verify'}
         confirmVariant={confirm?.action === 'suspend' ? 'danger' : 'primary'}
-      />
+        confirmDisabled={confirm?.action === 'suspend' && !reason.trim()}
+      >
+        {confirm?.action === 'suspend' && (
+          <SuspendReason value={reason} onChange={setReason} error={reasonError} />
+        )}
+      </ConfirmDialog>
     </div>
   );
 }
@@ -1032,8 +1066,8 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
       if (confirm.action !== 'reset') refetch();
       if (detailId === confirm.user.id) detail.refetch();
     } catch (e) {
-      const fieldError = (e as { data?: { details?: { reason?: string[] } } }).data?.details?.reason?.[0];
-      if (confirm.action === 'suspend' && e instanceof ClientApiError && e.status === 400 && fieldError) {
+      const fieldError = refusedReason(e);
+      if (confirm.action === 'suspend' && fieldError) {
         setReasonError(fieldError);
         keepOpen = true; // dialog stays open, text intact
       } else {
@@ -1308,12 +1342,7 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
         confirmDisabled={confirm?.action === 'suspend' && !reason.trim()}
       >
         {confirm?.action === 'suspend' && (
-          <div>
-            <label htmlFor="suspend-reason" className="block text-xs font-medium text-text-soft mb-1">Reason (required)</label>
-            <textarea id="suspend-reason" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className={`${formInputClass} h-auto py-2`} />
-            <p className="text-[11px] text-text-soft mt-1">Recorded in the audit log.</p>
-            {reasonError && <p role="alert" className="text-xs font-semibold text-danger mt-1">{reasonError}</p>}
-          </div>
+          <SuspendReason value={reason} onChange={setReason} error={reasonError} />
         )}
       </ConfirmDialog>
     </div>
