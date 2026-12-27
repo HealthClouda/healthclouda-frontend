@@ -931,10 +931,13 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 // user on dev had never signed in, and a switched-off user (an org admin can
 // deactivate one without suspending them) may never have either; "Invite pending"
 // on either would suggest the invite still works.
+/** Still waiting on their invite. An older backend does not say, so go by the first sign-in. */
+const noPasswordYet = (u: StaffMember) => u.force_password_change ?? u.last_login == null;
+
 function UserStatusBadge({ user }: { user: StaffMember }) {
   if (user.is_suspended) return <StatusBadge status="SUSPENDED" label="Suspended" />;
   if (!user.is_active) return <StatusBadge status="INACTIVE" />;
-  if (user.last_login == null) return <StatusBadge status="PENDING" label="Invite pending" />;
+  if (user.last_login == null && noPasswordYet(user)) return <StatusBadge status="PENDING" label="Invite pending" />;
   return <StatusBadge status="ACTIVE" />;
 }
 
@@ -958,19 +961,14 @@ const ROLE_BADGE: Record<string, string> = {
 };
 
 // The user confirm dialog's wording, one entry per action (a missing one is a type error).
-const USER_ACTIONS: Record<'suspend' | 'activate' | 'reset', {
-  title: string; label: string; variant: 'danger' | 'warning' | 'primary'; describe: (name: string, email: string) => string;
+const USER_ACTIONS: Record<'suspend' | 'activate', {
+  title: string; label: string; variant: 'danger' | 'primary'; describe: (name: string) => string;
 }> = {
   suspend: { title: 'Suspend User', label: 'Suspend', variant: 'danger',
     // Says what happens, not "are you sure" (w5-b6 group 4a).
     describe: (n) => `${n} will be signed out straight away and can't sign in until you activate them again. Their records are kept.` },
   activate: { title: 'Activate User', label: 'Activate', variant: 'primary',
     describe: (n) => `Are you sure you want to activate ${n}?` },
-  // Not destructive, so no red (w5-b6), but it signs the user out on every
-  // device: amber warning icon, blue button (owner, 23 Nov). It names the
-  // address so a wrong or stale email is caught before the link is sent.
-  reset: { title: 'Reset Password', label: 'Send reset link', variant: 'warning',
-    describe: (n, email) => `${n} will be signed out on every device and their current password will stop working. We'll email a link to ${email} so they can set a new one.` },
 };
 
 function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
@@ -1083,17 +1081,11 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
       if (confirm.action === 'suspend') {
         await apiAction(ENDPOINTS.SA_USER_SUSPEND(confirm.user.id), 'POST', { reason: reason.trim() });
         toast.success('User suspended');
-      } else if (confirm.action === 'reset') {
-        // A 429 lands in the catch below; no retry (backend #319).
-        await apiAction(ENDPOINTS.SA_USER_SEND_RESET(confirm.user.id), 'POST');
-        toast.success('Password reset link sent');
       } else {
         await apiAction(ENDPOINTS.SA_USER_ACTIVATE(confirm.user.id), 'POST');
         toast.success('User activated');
       }
-      // A reset changes nothing the list shows; the detail reload below
-      // picks up "must change password".
-      if (confirm.action !== 'reset') refetch();
+      refetch();
       if (detailId === confirm.user.id) detail.refetch();
     } catch (e) {
       const fieldError = refusedReason(e);
@@ -1147,7 +1139,7 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
     { key: 'joined', header: 'Joined', className: 'whitespace-nowrap', render: (u) => <span className="text-xs text-text-soft">{u.date_joined ? formatDate(u.date_joined) : '–'}</span> },
     { key: 'actions', header: 'Actions', render: (u) => (
       <div className="flex items-center gap-1.5">
-        {u.is_active && u.last_login == null && (
+        {u.is_active && noPasswordYet(u) && (
           <button onClick={() => resend(u)} className="border border-border rounded-md px-2.5 py-1 text-[11.5px] font-semibold text-primary hover:bg-chip transition-colors whitespace-nowrap">
             {justResent.has(u.id) ? 'Invite sent ✓' : 'Resend'}
           </button>
@@ -1228,10 +1220,7 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
         pageSize={20}
       />
 
-      {/* w2-k2: read-only account facts. w5-b1 / FLAG-252: Reset password
-          emails the user a one-time link. Only for users who have signed in
-          and are active, and never on your own account (it would sign you
-          out with a dead password). Pending invites use Resend in the row. */}
+      {/* w2-k2: read-only account facts. No password reset here (owner, 27 Dec 2026). */}
       <SlidePanel
         open={!!detailId}
         onClose={() => setDetailId(null)}
@@ -1240,9 +1229,6 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
         // Your own active account has no buttons: pass no footer, not an empty bar.
         footer={detail.data && (!detail.data.is_active || detail.data.id !== currentUserId) ? (
           <>
-            {detail.data.is_active && detail.data.last_login != null && (
-              <Button variant="secondary" className="flex-1" onClick={() => setConfirm({ user: detail.data!, action: 'reset' })}>Reset password</Button>
-            )}
             {detail.data.is_active
               ? <Button variant="dangerOutline" className="flex-1" onClick={() => setConfirm({ user: detail.data!, action: 'suspend' })}>Suspend</Button>
               : <Button className="flex-1" onClick={() => setConfirm({ user: detail.data!, action: 'activate' })}>Activate</Button>}
@@ -1366,7 +1352,7 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
         onConfirm={runAction}
         loading={working}
         title={confirm ? USER_ACTIONS[confirm.action].title : ''}
-        description={confirm ? USER_ACTIONS[confirm.action].describe(`${confirm.user.first_name} ${confirm.user.last_name}`, confirm.user.email) : ''}
+        description={confirm ? USER_ACTIONS[confirm.action].describe(`${confirm.user.first_name} ${confirm.user.last_name}`) : ''}
         confirmLabel={confirm ? USER_ACTIONS[confirm.action].label : ''}
         confirmVariant={confirm ? USER_ACTIONS[confirm.action].variant : 'primary'}
         confirmDisabled={confirm?.action === 'suspend' && !reason.trim()}

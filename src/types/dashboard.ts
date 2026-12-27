@@ -344,13 +344,14 @@ export interface StaffMember {
   last_login?: string | null;
   /** Suspended (soft-deleted), not merely inactive. Backend FLAG-647: on the list and the detail. */
   is_suspended?: boolean;
+  /** True until they set their own password. */
+  force_password_change?: boolean;
   organization?: { id: string; name: string; org_id: string } | null;
 }
 
 // GET /auth/users/<id>/ — UserDetail in the live schema (verified 2026-10-24):
-// the list fields plus two the list does not carry.
+// the list fields plus when the password was last changed.
 export interface StaffMemberDetail extends StaffMember {
-  /** True until the user sets their own password (invite, or an admin reset). */
   force_password_change: boolean;
   password_changed_at: string | null;
 }
