@@ -9,7 +9,7 @@ interface AuthCardProps {
   children: React.ReactNode;
   title: React.ReactNode;
   subtitle?: React.ReactNode;
-  /** Heading size override; defaults to 32px. */
+  /** Heading size override; defaults to 24px on a phone, 32px above. */
   titleClassName?: string;
   /** Optional heading icon (omit on the sign-in screens, which have no chip). */
   icon?: React.ReactNode;
@@ -20,7 +20,7 @@ interface AuthCardProps {
   /** Nav back-button target + label. */
   backHref?: string;
   backLabel?: string;
-  /** Optional content rendered below the card (e.g. a back-to-login link). */
+  /** Optional content below the card. Not a back link: the nav already has one. */
   footer?: React.ReactNode;
 }
 
@@ -28,7 +28,7 @@ export function AuthCard({
   children,
   title,
   subtitle,
-  titleClassName = 'text-[32px]',
+  titleClassName = 'text-2xl sm:text-[32px]',
   icon,
   iconVariant = 'chip',
   orgName,
@@ -57,7 +57,7 @@ export function AuthCard({
 
       {/* Top nav */}
       <nav className="absolute inset-x-0 top-0 z-[2] flex h-16 items-center justify-between gap-4 border-b border-[rgba(0,117,255,0.08)] bg-white/95 px-5 sm:px-10">
-        <div className="flex items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
           {orgName ? (
             <>
               {orgLogo && (
@@ -66,7 +66,7 @@ export function AuthCard({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={orgLogo} alt="" className="h-8 w-auto object-contain" />
               )}
-              <span className="font-heading text-[19px] font-bold text-ink">{orgName}</span>
+              <span className="truncate font-heading text-base font-bold text-ink sm:text-[19px]">{orgName}</span>
             </>
           ) : (
             <>
@@ -77,13 +77,13 @@ export function AuthCard({
                 height={24}
                 className="h-6 w-auto object-contain"
               />
-              <span className="font-heading text-[21px] font-bold text-ink">HealthClouda</span>
+              <span className="font-heading text-base font-bold text-ink sm:text-[21px]">HealthClouda</span>
             </>
           )}
         </div>
         <Link
           href={backHref}
-          className="whitespace-nowrap rounded-lg border border-primary px-4 py-1.5 font-heading text-sm font-bold text-primary transition-colors hover:bg-primary hover:text-white"
+          className="shrink-0 whitespace-nowrap rounded-lg border border-primary px-3 sm:px-4 py-1.5 font-heading text-sm font-bold text-primary transition-colors hover:bg-primary hover:text-white"
         >
           ← {backLabel}
         </Link>

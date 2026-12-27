@@ -1836,6 +1836,36 @@ describe('w5-b6 group 4b — Add Organisation', () => {
     expect(dataActionMock).not.toHaveBeenCalledWith('/org/', 'POST', expect.anything());
   });
 
+  it('says which required fields are empty, goes to the first, and clears each as it is filled', async () => {
+    const panel = await openAdd();
+    const field = (name: string) => within(panel).getByLabelText(name);
+    expect(field('Organisation name')).not.toBeInvalid(); // nothing is wrong yet
+    fireEvent.change(field('Organisation name'), { target: { value: '   ' } });
+    fireEvent.change(field('City'), { target: { value: 'Abuja' } });
+    fireEvent.click(within(panel).getByRole('button', { name: /^add organisation$/i }));
+
+    expect(field('Organisation name')).toBeInvalid(); // spaces are not a name
+    expect(field('Organisation name')).toHaveAccessibleDescription('Enter the organisation name.');
+    expect(field('Organisation name')).toHaveFocus();
+    expect(field('Type')).toHaveAccessibleDescription('Choose a type.');
+    for (const name of ['Email', 'Address', 'State']) expect(field(name)).toBeInvalid();
+    for (const name of ['City', 'Phone (optional)', 'Licence number (optional)']) expect(field(name)).not.toBeInvalid();
+    expect(dataActionMock).not.toHaveBeenCalled();
+
+    fireEvent.change(field('Type'), { target: { value: 'HOSPITAL' } });
+    expect(field('Type')).not.toBeInvalid();
+    expect(field('Email')).toBeInvalid();
+  });
+
+  it('opens clean after a refused try', async () => {
+    const panel = await openAdd();
+    fireEvent.click(within(panel).getByRole('button', { name: /^add organisation$/i }));
+    expect(within(panel).getByLabelText('Type')).toBeInvalid();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: /add organisation/i }));
+    expect(within(screen.getByRole('dialog')).getByLabelText('Type')).not.toBeInvalid();
+  });
+
   it('is in three headed sections, with "(optional)" instead of asterisks', async () => {
     const panel = await openAdd();
     for (const s of ['Facility', 'Contact', 'Location']) expect(within(panel).getByRole('group', { name: s })).toBeInTheDocument();
@@ -1911,6 +1941,20 @@ describe('w5-b6 group 4b — Invite User asks "who for" first', () => {
     await waitFor(() => expect(dataActionMock).toHaveBeenCalledWith('/auth/users/', 'POST', expect.objectContaining({ role: 'SUPERADMIN' })));
     const [, , body] = dataActionMock.mock.calls.find((c) => c[0] === '/auth/users/')!;
     expect(body).not.toHaveProperty('organization');
+  });
+
+  it('says which fields are empty, and asks a platform super admin for no organisation or role', async () => {
+    const panel = await openInvite();
+    fireEvent.click(within(panel).getByRole('button', { name: /send invitation/i }));
+    expect(within(panel).getByLabelText('Organisation')).toHaveAccessibleDescription('Choose an organisation.');
+    expect(within(panel).getByLabelText('Organisation')).toHaveFocus();
+    for (const name of ['Role', 'First name', 'Last name', 'Email']) expect(within(panel).getByLabelText(name)).toBeInvalid();
+    expect(within(panel).getByLabelText('Phone (optional)')).not.toBeInvalid();
+    expect(dataActionMock).not.toHaveBeenCalled();
+
+    fireEvent.click(within(panel).getByRole('radio', { name: 'Platform super admin' }));
+    fireEvent.click(within(panel).getByRole('button', { name: /send invitation/i }));
+    expect(within(panel).getByLabelText('First name')).toHaveFocus();
   });
 
   it('switching back to staff clears the super admin role', async () => {

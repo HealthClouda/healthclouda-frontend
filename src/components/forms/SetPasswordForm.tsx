@@ -2,7 +2,6 @@
 
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -151,11 +150,6 @@ function Inner() {
         subtitle={tokenState.message}
         backHref="/signin"
         backLabel="Back to Login"
-        footer={
-          <Link href="/signin" className="inline-flex items-center gap-1.5 font-heading text-sm font-bold text-primary hover:underline">
-            ← Back to Login
-          </Link>
-        }
       >
         {isResent ? (
           <p className="text-center text-sm leading-relaxed text-[#6b7280]">
@@ -201,11 +195,6 @@ function Inner() {
       }
       backHref={signin}
       backLabel="Back to Login"
-      footer={
-        <Link href={signin} className="inline-flex items-center gap-1.5 font-heading text-sm font-bold text-primary hover:underline">
-          ← Back to Login
-        </Link>
-      }
     >
       <form method="post" onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-[18px]">
         <TextField

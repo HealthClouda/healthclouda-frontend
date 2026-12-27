@@ -59,7 +59,7 @@ interface StatusBadgeProps {
 export function StatusBadge({ status, label }: StatusBadgeProps) {
   const { bg, text } = COLORS[status.toUpperCase()] ?? FALLBACK;
   return (
-    <span className={`inline-flex items-center px-[11px] py-[3px] rounded-full text-[11px] font-bold ${bg} ${text}`}>
+    <span className={`inline-flex items-center px-[11px] py-[3px] rounded-full text-[11px] font-bold whitespace-nowrap ${bg} ${text}`}>
       {label ?? labelFor(status)}
     </span>
   );
