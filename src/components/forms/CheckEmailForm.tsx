@@ -91,7 +91,7 @@ function Inner({ orgSlug, orgName, orgLogo }: Props) {
       orgName={orgName}
       orgLogo={orgLogo}
       backHref={backPath}
-      backLabel="Back to Login"
+      backLabel="Back"
     >
       <form method="post" onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
         <Controller
