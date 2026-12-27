@@ -968,7 +968,8 @@ const USER_ACTIONS: Record<'suspend' | 'activate', {
     // Says what happens, not "are you sure" (w5-b6 group 4a).
     describe: (n) => `${n} will be signed out straight away and can't sign in until you activate them again. Their records are kept.` },
   activate: { title: 'Activate User', label: 'Activate', variant: 'primary',
-    describe: (n) => `Are you sure you want to activate ${n}?` },
+    // Owner, 27 Dec 2026: a stolen password must not come back to life.
+    describe: (n) => `${n}'s old password will no longer work. We'll email them a link to set a new one.` },
 };
 
 function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
