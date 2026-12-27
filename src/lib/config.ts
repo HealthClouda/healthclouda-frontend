@@ -330,8 +330,6 @@ export const ENDPOINTS = {
   // Body {reason}, required (backend #325).
   SA_USER_SUSPEND: (id: string) => `/auth/users/${id}/suspend/`,
   SA_USER_ACTIVATE: (id: string) => `/auth/users/${id}/activate/`,
-  // Emails the user a one-time link (backend #309, FLAG-252).
-  SA_USER_SEND_RESET: (id: string) => `/auth/users/${id}/send-password-reset/`,
   SA_USER_RESEND_SETUP: (id: string) => `/auth/users/${id}/resend-setup-email/`,
   SA_AUDIT: '/audit/logs/',
   SA_ACCESS_LOGS: '/audit/access-logs/',
