@@ -9,7 +9,7 @@ interface AuthCardProps {
   children: React.ReactNode;
   title: React.ReactNode;
   subtitle?: React.ReactNode;
-  /** Heading size override; defaults to 32px. */
+  /** Heading size override; defaults to 24px on a phone, 32px above. */
   titleClassName?: string;
   /** Optional heading icon (omit on the sign-in screens, which have no chip). */
   icon?: React.ReactNode;
@@ -20,7 +20,7 @@ interface AuthCardProps {
   /** Nav back-button target + label. */
   backHref?: string;
   backLabel?: string;
-  /** Optional content rendered below the card (e.g. a back-to-login link). */
+  /** Optional content below the card. Not a back link: the nav already has one. */
   footer?: React.ReactNode;
 }
 
@@ -28,7 +28,7 @@ export function AuthCard({
   children,
   title,
   subtitle,
-  titleClassName = 'text-[32px]',
+  titleClassName = 'text-2xl sm:text-[32px]',
   icon,
   iconVariant = 'chip',
   orgName,

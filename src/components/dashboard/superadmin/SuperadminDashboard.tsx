@@ -81,14 +81,32 @@ const NAV: NavItem[] = [
 
 // ─── Shared form field styling ──────────────────────────────────
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, id, error, children }: { label: string; id?: string; error?: string; children: React.ReactNode }) {
   return (
-    <label className="flex flex-col gap-1.5 mb-4">
-      <span className="text-xs font-semibold text-text-mid">{label}</span>
-      {children}
-    </label>
+    <div className="mb-4">
+      <label className="flex flex-col gap-1.5">
+        <span className="text-xs font-semibold text-text-mid">{label}</span>
+        {children}
+      </label>
+      {error && <p id={`${id}-error`} className="mt-1 text-[11.5px] text-danger">{error}</p>}
+    </div>
   );
 }
+/** Spread on the control inside a Field that has an error, so both are tied together. */
+const control = (id: string, error?: string) => ({ id, 'aria-invalid': !!error, 'aria-describedby': error ? `${id}-error` : undefined });
+
+/** The message for each required field that is empty; spaces count as empty. */
+function emptyFields<K extends string>(form: Partial<Record<K, string | null>>, messages: Partial<Record<K, string>>): Partial<Record<K, string>> {
+  return Object.fromEntries(Object.entries(messages).filter(([k]) => !form[k as K]?.trim())) as Partial<Record<K, string>>;
+}
+// In the order they appear on screen: a refused save goes to the first one.
+const ORG_REQUIRED = {
+  name: 'Enter the organisation name.', org_type: 'Choose a type.', email: 'Enter an email address.',
+  address: 'Enter the address.', city: 'Enter the city.', state: 'Enter the state.', country_name: 'Enter the country.',
+};
+const PERSON_REQUIRED = { first_name: 'Enter a first name.', last_name: 'Enter a last name.', email: 'Enter an email address.' };
+const STAFF_REQUIRED = { organization: 'Choose an organisation.', role: 'Choose a role.', ...PERSON_REQUIRED };
+
 // A headed group of fields in a panel (w5-b6 group 4b). Required is the normal case,
 // so only optional fields are marked, "(optional)", never an asterisk.
 function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
@@ -571,6 +589,10 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
   const [working, setWorking] = useState(false);
   const [formPanel, setFormPanel] = useState<{ mode: 'add' } | { mode: 'edit'; org: OrgSummary } | null>(null);
   const [form, setForm] = useState<OrganizationInput>(EMPTY_ORG_FORM);
+  // Empty required fields are pointed out only after a refused save.
+  const [tried, setTried] = useState(false);
+  const empty = emptyFields(form, ORG_REQUIRED);
+  const errors = tried ? empty : {};
   // Baseline the edit form was prefilled from, so submit can send only what
   // actually changed. Null while the detail fetch is in flight or has failed.
   const [original, setOriginal] = useState<OrganizationInput | null>(null);
@@ -595,6 +617,7 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
   const [staffVersion, setStaffVersion] = useState(0);
 
   function openAdd() {
+    setTried(false);
     setForm(EMPTY_ORG_FORM);
     setOriginal(null);
     setDetailError(null);
@@ -608,6 +631,7 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
    * guess over the stored one. `OrganizationOrgAdmin` has both.
    */
   async function openEdit(org: OrgSummary) {
+    setTried(false);
     setFormPanel({ mode: 'edit', org });
     setForm(EMPTY_ORG_FORM);
     setOriginal(null);
@@ -636,8 +660,10 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
   }
 
   async function submitForm() {
-    if (!form.name || !form.org_type || !form.email || !form.address || !form.city || !form.state || !form.country_name) {
-      toast.error('Please fill in all required fields');
+    const [firstEmpty] = Object.keys(empty);
+    if (firstEmpty) {
+      setTried(true);
+      document.getElementById(`org-${firstEmpty}`)?.focus();
       return;
     }
     setSaving(true);
@@ -814,12 +840,12 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
         ) : (
         <>
         <FormSection title="Facility">
-          <Field label="Organisation name">
-            <input className={inputClass} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <Field label="Organisation name" id="org-name" error={errors.name}>
+            <input {...control('org-name', errors.name)} className={inputClass} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </Field>
-          <Field label="Type">
+          <Field label="Type" id="org-org_type" error={errors.org_type}>
             {/* No default: a silent "Clinic" saved hospitals as clinics (group 4b). */}
-            <select className={inputClass} value={form.org_type} onChange={(e) => setForm({ ...form, org_type: e.target.value })}>
+            <select {...control('org-org_type', errors.org_type)} className={inputClass} value={form.org_type} onChange={(e) => setForm({ ...form, org_type: e.target.value })}>
               <option value="">Select type…</option>
               <option value="HOSPITAL">Hospital</option>
               <option value="CLINIC">Clinic</option>
@@ -831,27 +857,27 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
           </Field>
         </FormSection>
         <FormSection title="Contact">
-          <Field label="Email">
-            <input type="email" className={inputClass} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          <Field label="Email" id="org-email" error={errors.email}>
+            <input {...control('org-email', errors.email)} type="email" className={inputClass} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           </Field>
           <Field label="Phone (optional)">
             <input className={inputClass} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
           </Field>
         </FormSection>
         <FormSection title="Location">
-          <Field label="Address">
-            <input className={inputClass} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+          <Field label="Address" id="org-address" error={errors.address}>
+            <input {...control('org-address', errors.address)} className={inputClass} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="City">
-              <input className={inputClass} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+            <Field label="City" id="org-city" error={errors.city}>
+              <input {...control('org-city', errors.city)} className={inputClass} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
             </Field>
-            <Field label="State">
-              <input className={inputClass} value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} />
+            <Field label="State" id="org-state" error={errors.state}>
+              <input {...control('org-state', errors.state)} className={inputClass} value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} />
             </Field>
           </div>
-          <Field label="Country">
-            <input className={inputClass} value={form.country_name} onChange={(e) => setForm({ ...form, country_name: e.target.value })} />
+          <Field label="Country" id="org-country_name" error={errors.country_name}>
+            <input {...control('org-country_name', errors.country_name)} className={inputClass} value={form.country_name} onChange={(e) => setForm({ ...form, country_name: e.target.value })} />
           </Field>
         </FormSection>
         </>
@@ -997,6 +1023,9 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
   useEffect(() => { setReason(''); setReasonError(''); }, [confirm]);
   const [invitePanel, setInvitePanel] = useState(false);
   const [form, setForm] = useState<UserCreateInput>(EMPTY_USER_FORM);
+  const [tried, setTried] = useState(false); // as on Organisations
+  const empty: Partial<Record<keyof typeof STAFF_REQUIRED, string>> = emptyFields(form, form.role === 'SUPERADMIN' ? PERSON_REQUIRED : STAFF_REQUIRED);
+  const errors = tried ? empty : {};
   const [saving, setSaving] = useState(false);
   const [justResent, setJustResent] = useState<Set<string>>(new Set());
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -1009,6 +1038,7 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
   const { data: orgOptions } = useApi<Paginated<OrgSummary>>(ENDPOINTS.SA_ORGS);
 
   function openInvite() {
+    setTried(false);
     setForm(EMPTY_USER_FORM);
     setInvitePanel(true);
   }
@@ -1016,18 +1046,17 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
   useEffect(() => {
     if (!inviteOrg) return;
     setPresetOrg(inviteOrg);
+    setTried(false);
     setForm({ ...EMPTY_USER_FORM, organization: inviteOrg.id, role: 'ORGANIZATION_ADMIN' });
     setInvitePanel(true);
     onInviteOpened?.();
   }, [inviteOrg, onInviteOpened]);
 
   async function submitInvite() {
-    if (!form.email || !form.first_name || !form.last_name || !form.role) {
-      toast.error('Please fill in all required fields');
-      return;
-    }
-    if (form.role !== 'SUPERADMIN' && !form.organization) {
-      toast.error('Please select an organisation');
+    const [firstEmpty] = Object.keys(empty);
+    if (firstEmpty) {
+      setTried(true);
+      document.getElementById(`invite-${firstEmpty}`)?.focus();
       return;
     }
     setSaving(true);
@@ -1287,8 +1316,8 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
         </FormSection>
         {form.role !== 'SUPERADMIN' && (
           <>
-            <Field label="Organisation">
-              <select className={inputClass} value={form.organization} onChange={(e) => setForm({ ...form, organization: e.target.value })}>
+            <Field label="Organisation" id="invite-organization" error={errors.organization}>
+              <select {...control('invite-organization', errors.organization)} className={inputClass} value={form.organization} onChange={(e) => setForm({ ...form, organization: e.target.value })}>
                 <option value="">Select organisation…</option>
                 {presetOrg && !orgOptions?.results.some((o) => o.id === presetOrg.id) && (
                   <option value={presetOrg.id}>{presetOrg.name}</option>
@@ -1296,8 +1325,8 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
                 {orgOptions?.results.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
               </select>
             </Field>
-            <Field label="Role">
-              <select className={inputClass} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+            <Field label="Role" id="invite-role" error={errors.role}>
+              <select {...control('invite-role', errors.role)} className={inputClass} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
                 <option value="">Select role…</option>
                 <option value="ORGANIZATION_ADMIN">Org Admin</option>
                 <option value="DOCTOR">Doctor</option>
@@ -1315,15 +1344,15 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <Field label="First name">
-            <input className={inputClass} value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} />
+          <Field label="First name" id="invite-first_name" error={errors.first_name}>
+            <input {...control('invite-first_name', errors.first_name)} className={inputClass} value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} />
           </Field>
-          <Field label="Last name">
-            <input className={inputClass} value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
+          <Field label="Last name" id="invite-last_name" error={errors.last_name}>
+            <input {...control('invite-last_name', errors.last_name)} className={inputClass} value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
           </Field>
         </div>
-        <Field label="Email">
-          <input type="email" className={inputClass} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+        <Field label="Email" id="invite-email" error={errors.email}>
+          <input {...control('invite-email', errors.email)} type="email" className={inputClass} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
         </Field>
         <Field label="Phone (optional)">
           <input className={inputClass} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />

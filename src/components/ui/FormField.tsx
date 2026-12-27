@@ -11,7 +11,7 @@ export function FormField({ label, children }: { label: string; children: React.
 // (`${formInputClass} h-9 w-auto`): between two conflicting Tailwind classes the
 // stylesheet order wins, not the class order, so `h-[42px] w-full` won and
 // every table filter rendered full width (w5-b6). Use formFilterClass.
-const fieldLook = 'border-[1.5px] border-border rounded-lg px-3.5 text-ink bg-page outline-none focus:border-primary focus:bg-white transition-colors';
+const fieldLook = 'border-[1.5px] border-border rounded-lg px-3.5 text-ink bg-page outline-none focus:border-primary focus:bg-white aria-invalid:border-danger transition-colors';
 
 // Shared input/select styling for SlidePanel forms across dashboards.
 export const formInputClass = `h-[42px] w-full text-[13px] ${fieldLook}`;
