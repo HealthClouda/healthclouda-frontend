@@ -1603,7 +1603,7 @@ function auditColumns({ compact = false } = {}): DataTableColumn<AuditLogEntry>[
       return (
         <div title={log.resource_repr}>
           <div className="text-[12.5px] font-semibold text-ink">{title}</div>
-          {detail && <div className="text-[11.5px] text-text-soft">{truncate(detail, compact ? 60 : 90)}</div>}
+          {detail && <div className="text-[11.5px] text-text-soft">{truncate(detail, compact ? 60 : 160)}</div>}
         </div>
       );
     },
