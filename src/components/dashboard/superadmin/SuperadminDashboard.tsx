@@ -1700,7 +1700,7 @@ function AuditPage() {
           <div className="flex flex-wrap items-center gap-2.5">
             <select
               aria-label="Action"
-              className={`${filterClass} w-auto`}
+              className={`${filterClass} w-40`}
               value={action}
               onChange={(e) => setAction(e.target.value)}
             >

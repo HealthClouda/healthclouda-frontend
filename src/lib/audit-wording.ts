@@ -40,7 +40,9 @@ const STEPS = new Set([
 ]);
 /** What happened, and what was only tried. */
 const VERBS: Partial<Record<AuditAction, [did: string, tried: string]>> = {
-  READ: ['Viewed', 'view'], CREATE: ['Created in', 'create in'], UPDATE: ['Updated', 'update'], DELETE: ['Deleted in', 'delete in'],
+  READ: ['Viewed', 'view'], CREATE: ['Created in', 'create in'], UPDATE: ['Updated', 'update'],
+  // Suspends a user, takes a patient off a hospital's list: nothing is deleted.
+  DELETE: ['Removed in', 'remove in'],
 };
 /** Only a real refusal is called one: a crash or a dead link did not block anybody. */
 function setback(status: number): string {
@@ -63,7 +65,8 @@ function describeRequest(log: AuditLogEntry, action: string, address: string) {
   const part = parts.slice(firstId + 1).filter((p) => !UUID.test(p)).join(' ') || (firstId > 0 ? parts.slice(0, firstId).join(' ') : '');
   const record = firstId >= 0 ? parts[firstId] : '';
   const detail = !part ? record && `Record ${record}` : record ? `${area}, record ${record}` : area;
-  const what = lower(part ? words(part) : area);
+  // `me/…` is the signed-in person's own page.
+  const what = lower(part ? words(part) : area).replace(/^me$/, 'own profile').replace(/^me /, 'own ');
 
   const verbs = VERBS[log.action];
   if (log.action === 'LOGIN_FAILURE') return { title: action, detail: area };
