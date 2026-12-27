@@ -1336,6 +1336,19 @@ describe('FLAG-061 — Audit Logs show who, what and why', () => {
     expect(screen.getByText('Patient HCL-A2XLXC')).toBeInTheDocument();
   });
 
+  it('reads as sentences: no codes and no addresses', async () => {
+    dataGetMock.mockImplementation(async (path: string) => path.startsWith('/audit/logs/')
+      ? { count: 2, next: null, previous: null, results: [
+        { ...overrideEntry, id: 'a', user_email: 'anonymous', user_role: 'ANONYMOUS', action: 'UNAUTHENTICATED', resource_type: 'Doctor', resource_repr: 'UNAUTHENTICATED /api/v1/doctor/dashboard/', metadata: { status_code: 401 } },
+        { ...overrideEntry, id: 'b', action: 'UPDATE', resource_type: 'Organization', resource_repr: 'ZZ Test Hospital (HCL-NG-ZZ-TEST-AB12)', reason: 'Licence withdrawn', changes: { is_active: { old: 'True', new: 'False' } } },
+      ] } : { count: 0, next: null, previous: null, results: [] });
+    await openPage('Audit Logs', 'Suspended ZZ Test Hospital');
+    const table = screen.getByRole('table');
+    expect(table).toHaveTextContent('Not signed in');
+    expect(table).not.toHaveTextContent(/UNAUTHENTICATED|ANONYMOUS|anonymous|\/api\//);
+    expect(within(screen.getByLabelText('Action')).getByRole('option', { name: 'Not signed in' })).toHaveValue('UNAUTHENTICATED');
+  });
+
   it('says "System" only when the entry really has no user', async () => {
     await openPage('Audit Logs', 'nurse@demo.test');
     // Scoped to the table: the sidebar also has a "System" section heading.
