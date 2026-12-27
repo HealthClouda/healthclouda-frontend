@@ -52,3 +52,11 @@ describe('FLAG-057 — auth forms never submit credentials in the URL', () => {
     for (const b of submits) expect(b.hasAttribute('disabled')).toBe(true);
   });
 });
+
+// Review of #250: once the nav link was the page's only way back, its label had to be true.
+describe('the back link says where it goes', () => {
+  it.each(forms.slice(2))('%s: "Back to Login" only if it opens a sign-in page', (_name, el) => {
+    const nav = new DOMParser().parseFromString(renderToString(el()), 'text/html').querySelector('nav a')!;
+    expect(/login/i.test(nav.textContent!)).toBe(nav.getAttribute('href')!.endsWith('/signin'));
+  });
+});
