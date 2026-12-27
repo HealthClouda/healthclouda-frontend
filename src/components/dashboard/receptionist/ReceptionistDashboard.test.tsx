@@ -672,6 +672,33 @@ describe('D4 — portal invite and contact edit', () => {
     expect(dataActionMock.mock.calls[0][1]).toBe('POST');
   });
 
+  async function openPanelFor(overrides: Record<string, unknown>) {
+    dataGetMock.mockImplementation((path: string) => {
+      if (path.startsWith(ENDPOINTS.PATIENT('p-1'))) return Promise.resolve({ ...detail, ...overrides });
+      if (path.startsWith(ENDPOINTS.REC_PATIENT_SEARCH)) return Promise.resolve(found);
+      return Promise.resolve(emptyPage);
+    });
+    render(<ReceptionistDashboard user={user} initialStats={stats} slug="acme" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Patient Search' }));
+    fireEvent.change(await screen.findByLabelText(/Search patients/), { target: { value: 'Chidi' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Portal & contact/ }));
+    await screen.findByText('Patient portal');
+  }
+
+  it('says what to do, and offers no invite, once the patient has set a password', async () => {
+    await openPanelFor({ has_portal_account: true, portal_password_set: true });
+    expect(screen.getByText('This patient has set a password.')).toBeInTheDocument();
+    expect(screen.getByText(/ask them to use .Forgot password. on the sign-in page/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /portal invite/ })).not.toBeInTheDocument();
+  });
+
+  // `undefined`: a server that does not send the field yet.
+  it.each([false, undefined])('still resends an invite the patient has not used (%s)', async (portal_password_set) => {
+    await openPanelFor({ has_portal_account: true, portal_password_set });
+    expect(screen.getByRole('button', { name: 'Resend portal invite' })).toBeEnabled();
+  });
+
   it('PATCHes contact info only — the one thing a receptionist may edit', async () => {
     dataActionMock.mockResolvedValue({});
     await openPanel();

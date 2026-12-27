@@ -82,6 +82,10 @@ export function ForgotPasswordForm({ orgSlug, orgName, orgLogo }: Props) {
           {isSubmitting || leaving ? 'Sending…' : 'Reset Password'}
         </button>
       </form>
+
+      <p className="mt-4 text-center text-[13.5px] text-[#6b7280]">
+        New here? Use the link in your invitation email.
+      </p>
     </AuthCard>
   );
 }

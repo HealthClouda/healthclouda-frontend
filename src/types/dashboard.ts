@@ -656,6 +656,8 @@ export interface PatientDetail {
   age?: number;
   gender?: string;
   has_portal_account: boolean;
+  /** Absent on a server that predates it. */
+  portal_password_set?: boolean;
   is_active?: boolean;
   // Build 2 / FLAG-575 (apps/patients/models.py, apps/patients/serializers.py
   // PatientDetailSerializer). True whenever this record was created by the

@@ -1260,20 +1260,31 @@ function PatientActionsPanel({ patient, onClose, onRecordCompleted }: {
 
           <div className="border-t border-border pt-4">
             <div className="text-xs font-medium text-text-soft mb-1">Patient portal</div>
-            {detail.has_portal_account ? (
-              <p className="text-sm text-ink">This patient already has a portal account.</p>
+            {detail.portal_password_set ? (
+              <>
+                <p className="text-sm text-ink">This patient has set a password.</p>
+                <p className="text-xs text-text-soft mt-1">
+                  If they cannot get in, ask them to use &ldquo;Forgot password&rdquo; on the sign-in page.
+                </p>
+              </>
             ) : (
-              <p className="text-sm text-text-soft">No portal account yet.</p>
-            )}
-            <button
-              onClick={sendInvite}
-              disabled={inviting || !shownEmail}
-              className="mt-2 px-3 py-1.5 border border-primary text-primary-dark hover:bg-primary-soft disabled:opacity-50 text-xs font-medium rounded-lg transition-colors"
-            >
-              {inviting ? 'Sending…' : detail.has_portal_account ? 'Resend portal invite' : 'Send portal invite'}
-            </button>
-            {!shownEmail && (
-              <p className="text-[11px] text-text-soft mt-1.5">Add an email address first. The invite is sent by email.</p>
+              <>
+                {detail.has_portal_account ? (
+                  <p className="text-sm text-ink">This patient already has a portal account.</p>
+                ) : (
+                  <p className="text-sm text-text-soft">No portal account yet.</p>
+                )}
+                <button
+                  onClick={sendInvite}
+                  disabled={inviting || !shownEmail}
+                  className="mt-2 px-3 py-1.5 border border-primary text-primary-dark hover:bg-primary-soft disabled:opacity-50 text-xs font-medium rounded-lg transition-colors"
+                >
+                  {inviting ? 'Sending…' : detail.has_portal_account ? 'Resend portal invite' : 'Send portal invite'}
+                </button>
+                {!shownEmail && (
+                  <p className="text-[11px] text-text-soft mt-1.5">Add an email address first. The invite is sent by email.</p>
+                )}
+              </>
             )}
           </div>
 
