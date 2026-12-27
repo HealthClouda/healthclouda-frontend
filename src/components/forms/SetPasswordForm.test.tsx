@@ -55,6 +55,7 @@ describe('SetPasswordForm', () => {
     const email = screen.getByDisplayValue('doctor@demo.test');
     expect(email).toHaveAttribute('readonly');
     expect(screen.getByRole('button', { name: 'Set Password' })).toBeDisabled();
+    expect(screen.getAllByRole('link', { name: /back to login/i })).toHaveLength(1);
   });
 
   it('omits the org phrase when organization_name is null (org-less invite)', async () => {
