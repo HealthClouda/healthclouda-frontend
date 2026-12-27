@@ -1333,7 +1333,7 @@ describe('FLAG-061 — Audit Logs show who, what and why', () => {
   it('shows the reason and the record that was touched', async () => {
     await openPage('Audit Logs', 'Off-duty doctor named as attending on admission');
     expect(screen.getAllByText(/Admission/).length).toBeGreaterThan(0);
-    expect(screen.getByText('Patient HCL-A2XLXC')).toBeInTheDocument();
+    expect(screen.getByText('Viewed Patient HCL-A2XLXC')).toBeInTheDocument();
   });
 
   it('reads as sentences: no codes and no addresses', async () => {

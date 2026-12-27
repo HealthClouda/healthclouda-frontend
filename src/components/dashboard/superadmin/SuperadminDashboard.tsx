@@ -18,6 +18,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { OrgLicences } from './OrgLicences';
 import { RecordsPage } from './RecordsPage';
+import { ACTION_LABELS, describeAudit } from '@/lib/audit-wording';
 import { formInputClass, formFilterClass } from '@/components/ui/FormField';
 import { formatDate, formatDateTime, timeAgo, truncate, roleLabel, canonicalRole } from '@/lib/utils';
 import { ENDPOINTS } from '@/lib/config';
@@ -1576,24 +1577,14 @@ function MessagesPage({ onChanged }: { onChanged: () => void }) {
 
 // ─── Audit Logs page (FLAG-061) ───────────────────────────────────
 
-const ACTION_LABELS: Record<AuditAction, string> = {
-  CREATE: 'Created', READ: 'Viewed', UPDATE: 'Updated', DELETE: 'Deleted',
-  LOGIN: 'Signed in', LOGIN_FAILURE: 'Failed sign-in', LOGOUT: 'Signed out',
-  PERMISSION_DENIED: 'Access denied', PRINT: 'Printed', RATE_LIMITED: 'Rate-limited',
-  EXPORT: 'Exported', SHARE: 'Shared',
-};
-
-function actionLabel(action: string): string {
-  return ACTION_LABELS[action as AuditAction] ?? action;
-}
-
 /** Who did it. `user_email` is '' only for entries with no signed-in user. */
 function Performer({ log }: { log: AuditLogEntry }) {
   if (!log.user_email) return <span className="text-xs text-text-soft">System</span>;
+  if (log.user_email === 'anonymous') return <span className="text-xs text-text-soft">Unknown</span>;
   return (
     <div>
       <div className="text-[12.5px] text-ink">{log.user_email}</div>
-      {log.user_role && <div className="text-[11px] text-text-soft">{roleLabel(log.user_role)}</div>}
+      {log.user_role && log.user_role !== 'ANONYMOUS' && <div className="text-[11px] text-text-soft">{roleLabel(log.user_role)}</div>}
     </div>
   );
 }
@@ -1607,12 +1598,15 @@ function auditColumns({ compact = false } = {}): DataTableColumn<AuditLogEntry>[
   const by: DataTableColumn<AuditLogEntry> = { key: 'by', header: 'Performed By', render: (log) => <Performer log={log} /> };
   const what: DataTableColumn<AuditLogEntry> = {
     key: 'what', header: compact ? 'Event' : 'Action', className: 'max-w-sm',
-    render: (log) => (
-      <div>
-        <div className="text-[12.5px] font-semibold text-ink">{actionLabel(log.action)}{log.resource_type ? ` · ${log.resource_type}` : ''}</div>
-        {log.resource_repr && <div className="text-[11.5px] text-text-soft">{truncate(log.resource_repr, compact ? 60 : 90)}</div>}
-      </div>
-    ),
+    render: (log) => {
+      const { title, detail } = describeAudit(log);
+      return (
+        <div title={log.resource_repr}>
+          <div className="text-[12.5px] font-semibold text-ink">{title}</div>
+          {detail && <div className="text-[11.5px] text-text-soft">{truncate(detail, compact ? 60 : 90)}</div>}
+        </div>
+      );
+    },
   };
   if (compact) return [what, by, when];
   const why: DataTableColumn<AuditLogEntry> = {
