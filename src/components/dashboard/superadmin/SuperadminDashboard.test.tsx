@@ -120,6 +120,14 @@ beforeEach(() => {
   dataActionMock.mockResolvedValue({});
 });
 
+/** Suspend the organisation on screen, giving the reason the dialog asks for. */
+function suspendOrg() {
+  fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
+  const dialog = screen.getByRole('dialog');
+  fireEvent.change(within(dialog).getByRole('textbox', { name: /reason/i }), { target: { value: ' licence withdrawn ' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Suspend' }));
+}
+
 async function openPage(name: string, expectText: string) {
   render(<SuperadminDashboard user={user} initialStats={stats} />);
   fireEvent.click(screen.getByRole('button', { name }));
@@ -340,12 +348,42 @@ describe('Superadmin — Organisations page', () => {
     expect(screen.getByRole('textbox', { name: /search organisations/i })).toBeInTheDocument();
   });
 
-  it('suspend action still calls the superadmin suspend endpoint, not generic org DELETE', async () => {
+  it('suspending an organisation needs a reason, and a refused one keeps the dialog and the text', async () => {
     await openPage('Organisations', 'Demo Clinic');
     fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Suspend' }));
+    const dialog = screen.getByRole('dialog');
+    const go = within(dialog).getByRole('button', { name: 'Suspend' });
+    const box = within(dialog).getByRole('textbox', { name: /reason/i });
+    expect(go).toBeDisabled();
+    fireEvent.change(box, { target: { value: '   ' } });
+    expect(go).toBeDisabled();
+    dataActionMock.mockRejectedValueOnce(new ClientApiError(400, { code: 'BAD_REQUEST', details: { reason: ['Too long.'] }, error: 'reason: Too long.' }, 'reason: Too long.'));
+    fireEvent.change(box, { target: { value: 'because' } });
+    fireEvent.click(go);
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('Too long.'));
+    expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: /reason/i })).toHaveValue('because');
+    // Reopened, it starts empty.
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
+    expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: /reason/i })).toHaveValue('');
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).toBeNull();
+  });
+
+  it('activating an organisation asks for no reason', async () => {
+    dataGetMock.mockImplementation(async (path: string) =>
+      path.startsWith('/org/') ? { ...orgsEnvelope, results: [{ ...activeOrg, is_active: false }] } : { count: 0, next: null, previous: null, results: [] });
+    await openPage('Organisations', 'Demo Clinic');
+    fireEvent.click(screen.getByRole('button', { name: 'Activate' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Activate Organisation' });
+    expect(within(dialog).queryByRole('textbox')).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Activate' })).toBeEnabled();
+  });
+
+  it('suspend action still calls the superadmin suspend endpoint, not generic org DELETE', async () => {
+    await openPage('Organisations', 'Demo Clinic');
+    suspendOrg();
     await waitFor(() => {
-      expect(dataActionMock).toHaveBeenCalledWith('/superadmin/organizations/org-1/suspend/', 'POST', undefined);
+      expect(dataActionMock).toHaveBeenCalledWith('/superadmin/organizations/org-1/suspend/', 'POST', { reason: 'licence withdrawn' });
     });
   });
 });
@@ -423,9 +461,8 @@ describe('Superadmin — organisation detail view (w2-k1)', () => {
   it('suspending from the detail view uses the superadmin endpoint and re-reads the org', async () => {
     await openOrgDetail();
     dataGetMock.mockClear();
-    fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Suspend' }));
-    await waitFor(() => expect(dataActionMock).toHaveBeenCalledWith('/superadmin/organizations/org-1/suspend/', 'POST', undefined));
+    suspendOrg();
+    await waitFor(() => expect(dataActionMock).toHaveBeenCalledWith('/superadmin/organizations/org-1/suspend/', 'POST', { reason: 'licence withdrawn' }));
     await waitFor(() => expect(dataGetMock).toHaveBeenCalledWith('/org/org-1/'));
   });
 
@@ -449,8 +486,7 @@ describe('Superadmin — organisation detail view (w2-k1)', () => {
       }
       return { count: 0, next: null, previous: null, results: [] };
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Suspend' }));
+    suspendOrg();
 
     await waitFor(() => expect(screen.getByRole('region', { name: 'Staff by role' })).toHaveTextContent(/no active staff/i));
     await waitFor(() => expect(staffRow()).toHaveTextContent(/inactive/i));
@@ -460,8 +496,7 @@ describe('Superadmin — organisation detail view (w2-k1)', () => {
   // `${action}d`, so it read "suspendd" and "verifyd".
   it('confirms in plain English: "Organisation suspended successfully"', async () => {
     await openOrgDetail();
-    fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Suspend' }));
+    suspendOrg();
     // The Toaster isn't rendered here; the message lands in the toast store.
     const { useToastStore } = await import('@/store/toast');
     await waitFor(() => expect(useToastStore.getState().toasts.map((t) => t.message))
