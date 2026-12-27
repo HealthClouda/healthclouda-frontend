@@ -18,6 +18,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { OrgLicences } from './OrgLicences';
 import { RecordsPage } from './RecordsPage';
+import { ACTION_LABELS, describeAudit } from '@/lib/audit-wording';
 import { formInputClass, formFilterClass } from '@/components/ui/FormField';
 import { formatDate, formatDateTime, timeAgo, truncate, roleLabel, canonicalRole } from '@/lib/utils';
 import { ENDPOINTS } from '@/lib/config';
@@ -81,14 +82,32 @@ const NAV: NavItem[] = [
 
 // ─── Shared form field styling ──────────────────────────────────
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, id, error, children }: { label: string; id?: string; error?: string; children: React.ReactNode }) {
   return (
-    <label className="flex flex-col gap-1.5 mb-4">
-      <span className="text-xs font-semibold text-text-mid">{label}</span>
-      {children}
-    </label>
+    <div className="mb-4">
+      <label className="flex flex-col gap-1.5">
+        <span className="text-xs font-semibold text-text-mid">{label}</span>
+        {children}
+      </label>
+      {error && <p id={`${id}-error`} className="mt-1 text-[11.5px] text-danger">{error}</p>}
+    </div>
   );
 }
+/** Spread on the control inside a Field that has an error, so both are tied together. */
+const control = (id: string, error?: string) => ({ id, 'aria-invalid': !!error, 'aria-describedby': error ? `${id}-error` : undefined });
+
+/** The message for each required field that is empty; spaces count as empty. */
+function emptyFields<K extends string>(form: Partial<Record<K, string | null>>, messages: Partial<Record<K, string>>): Partial<Record<K, string>> {
+  return Object.fromEntries(Object.entries(messages).filter(([k]) => !form[k as K]?.trim())) as Partial<Record<K, string>>;
+}
+// In the order they appear on screen: a refused save goes to the first one.
+const ORG_REQUIRED = {
+  name: 'Enter the organisation name.', org_type: 'Choose a type.', email: 'Enter an email address.',
+  address: 'Enter the address.', city: 'Enter the city.', state: 'Enter the state.', country_name: 'Enter the country.',
+};
+const PERSON_REQUIRED = { first_name: 'Enter a first name.', last_name: 'Enter a last name.', email: 'Enter an email address.' };
+const STAFF_REQUIRED = { organization: 'Choose an organisation.', role: 'Choose a role.', ...PERSON_REQUIRED };
+
 // A headed group of fields in a panel (w5-b6 group 4b). Required is the normal case,
 // so only optional fields are marked, "(optional)", never an asterisk.
 function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
@@ -102,6 +121,24 @@ function FormSection({ title, children }: { title: string; children: React.React
 // Sizes come from the shared classes; see FormField.tsx for why a size is never
 // appended to inputClass (w5-b6).
 const inputClass = formInputClass;
+
+/** The reason box in both Suspend dialogs, user and organisation. */
+function SuspendReason({ value, onChange, error }: { value: string; onChange: (v: string) => void; error: string }) {
+  return (
+    <div>
+      <label htmlFor="suspend-reason" className="block text-xs font-medium text-text-soft mb-1">Reason (required)</label>
+      <textarea id="suspend-reason" rows={2} maxLength={500} value={value} onChange={(e) => onChange(e.target.value)} className={`${formInputClass} h-auto py-2`} />
+      <p className="text-[11px] text-text-soft mt-1">Recorded in the audit log.</p>
+      {error && <p role="alert" className="text-xs font-semibold text-danger mt-1">{error}</p>}
+    </div>
+  );
+}
+
+/** The server's message when it refused the reason itself, else undefined. */
+function refusedReason(e: unknown): string | undefined {
+  if (!(e instanceof ClientApiError) || e.status !== 400) return undefined;
+  return (e.data as { details?: { reason?: string[] } } | undefined)?.details?.reason?.[0];
+}
 const filterClass = formFilterClass;
 
 // ─── Search input (debounced) ───────────────────────────────────
@@ -546,9 +583,17 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
 
   const { toast } = useToast();
   const [confirm, setConfirm] = useState<{ org: OrgSummary; action: 'suspend' | 'activate' | 'verify' } | null>(null);
+  // Suspend needs a reason; cleared whenever the dialog opens or closes, as on Users.
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState('');
+  useEffect(() => { setReason(''); setReasonError(''); }, [confirm]);
   const [working, setWorking] = useState(false);
   const [formPanel, setFormPanel] = useState<{ mode: 'add' } | { mode: 'edit'; org: OrgSummary } | null>(null);
   const [form, setForm] = useState<OrganizationInput>(EMPTY_ORG_FORM);
+  // Empty required fields are pointed out only after a refused save.
+  const [tried, setTried] = useState(false);
+  const empty = emptyFields(form, ORG_REQUIRED);
+  const errors = tried ? empty : {};
   // Baseline the edit form was prefilled from, so submit can send only what
   // actually changed. Null while the detail fetch is in flight or has failed.
   const [original, setOriginal] = useState<OrganizationInput | null>(null);
@@ -573,6 +618,7 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
   const [staffVersion, setStaffVersion] = useState(0);
 
   function openAdd() {
+    setTried(false);
     setForm(EMPTY_ORG_FORM);
     setOriginal(null);
     setDetailError(null);
@@ -586,6 +632,7 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
    * guess over the stored one. `OrganizationOrgAdmin` has both.
    */
   async function openEdit(org: OrgSummary) {
+    setTried(false);
     setFormPanel({ mode: 'edit', org });
     setForm(EMPTY_ORG_FORM);
     setOriginal(null);
@@ -614,8 +661,10 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
   }
 
   async function submitForm() {
-    if (!form.name || !form.org_type || !form.email || !form.address || !form.city || !form.state || !form.country_name) {
-      toast.error('Please fill in all required fields');
+    const [firstEmpty] = Object.keys(empty);
+    if (firstEmpty) {
+      setTried(true);
+      document.getElementById(`org-${firstEmpty}`)?.focus();
       return;
     }
     setSaving(true);
@@ -654,12 +703,13 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
   async function runAction() {
     if (!confirm) return;
     setWorking(true);
+    let keepOpen = false;
     try {
       const path =
         confirm.action === 'suspend' ? ENDPOINTS.SA_ORG_SUSPEND(confirm.org.id)
         : confirm.action === 'activate' ? ENDPOINTS.SA_ORG_ACTIVATE(confirm.org.id)
         : ENDPOINTS.SA_ORG_VERIFY(confirm.org.id);
-      await apiAction(path, 'POST');
+      await apiAction(path, 'POST', confirm.action === 'suspend' ? { reason: reason.trim() } : undefined);
       // Spelled out: `${action}d` read "suspendd" and "verifyd".
       const done = { suspend: 'suspended', activate: 'activated', verify: 'verified' }[confirm.action];
       toast.success(`Organisation ${done} successfully`);
@@ -669,10 +719,16 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
         setStaffVersion((v) => v + 1);
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Action failed');
+      const fieldError = refusedReason(e);
+      if (confirm.action === 'suspend' && fieldError) {
+        setReasonError(fieldError);
+        keepOpen = true; // dialog stays open, text intact
+      } else {
+        toast.error(e instanceof Error ? e.message : 'Action failed');
+      }
     } finally {
       setWorking(false);
-      setConfirm(null);
+      if (!keepOpen) setConfirm(null);
     }
   }
 
@@ -785,12 +841,12 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
         ) : (
         <>
         <FormSection title="Facility">
-          <Field label="Organisation name">
-            <input className={inputClass} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <Field label="Organisation name" id="org-name" error={errors.name}>
+            <input {...control('org-name', errors.name)} className={inputClass} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </Field>
-          <Field label="Type">
+          <Field label="Type" id="org-org_type" error={errors.org_type}>
             {/* No default: a silent "Clinic" saved hospitals as clinics (group 4b). */}
-            <select className={inputClass} value={form.org_type} onChange={(e) => setForm({ ...form, org_type: e.target.value })}>
+            <select {...control('org-org_type', errors.org_type)} className={inputClass} value={form.org_type} onChange={(e) => setForm({ ...form, org_type: e.target.value })}>
               <option value="">Select type…</option>
               <option value="HOSPITAL">Hospital</option>
               <option value="CLINIC">Clinic</option>
@@ -802,27 +858,27 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
           </Field>
         </FormSection>
         <FormSection title="Contact">
-          <Field label="Email">
-            <input type="email" className={inputClass} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          <Field label="Email" id="org-email" error={errors.email}>
+            <input {...control('org-email', errors.email)} type="email" className={inputClass} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           </Field>
           <Field label="Phone (optional)">
             <input className={inputClass} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
           </Field>
         </FormSection>
         <FormSection title="Location">
-          <Field label="Address">
-            <input className={inputClass} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+          <Field label="Address" id="org-address" error={errors.address}>
+            <input {...control('org-address', errors.address)} className={inputClass} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="City">
-              <input className={inputClass} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+            <Field label="City" id="org-city" error={errors.city}>
+              <input {...control('org-city', errors.city)} className={inputClass} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
             </Field>
-            <Field label="State">
-              <input className={inputClass} value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} />
+            <Field label="State" id="org-state" error={errors.state}>
+              <input {...control('org-state', errors.state)} className={inputClass} value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} />
             </Field>
           </div>
-          <Field label="Country">
-            <input className={inputClass} value={form.country_name} onChange={(e) => setForm({ ...form, country_name: e.target.value })} />
+          <Field label="Country" id="org-country_name" error={errors.country_name}>
+            <input {...control('org-country_name', errors.country_name)} className={inputClass} value={form.country_name} onChange={(e) => setForm({ ...form, country_name: e.target.value })} />
           </Field>
         </FormSection>
         </>
@@ -831,7 +887,7 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
 
       <ConfirmDialog
         open={!!confirm}
-        onClose={() => setConfirm(null)}
+        onClose={() => { if (!working) setConfirm(null); }} // in flight: a refused reason must land in an open dialog
         onConfirm={runAction}
         loading={working}
         title={`${confirm?.action === 'verify' ? 'Verify' : confirm?.action === 'suspend' ? 'Suspend' : 'Activate'} Organisation`}
@@ -842,7 +898,12 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
             : `Are you sure you want to verify "${confirm?.org.name}"? It needs a facility registration licence that has not expired, uploaded in the Licences section of its page.`}
         confirmLabel={confirm?.action === 'suspend' ? 'Suspend' : confirm?.action === 'activate' ? 'Activate' : 'Verify'}
         confirmVariant={confirm?.action === 'suspend' ? 'danger' : 'primary'}
-      />
+        confirmDisabled={confirm?.action === 'suspend' && !reason.trim()}
+      >
+        {confirm?.action === 'suspend' && (
+          <SuspendReason value={reason} onChange={setReason} error={reasonError} />
+        )}
+      </ConfirmDialog>
     </div>
   );
 }
@@ -870,10 +931,13 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 // user on dev had never signed in, and a switched-off user (an org admin can
 // deactivate one without suspending them) may never have either; "Invite pending"
 // on either would suggest the invite still works.
+/** Still waiting on their invite. An older backend does not say, so go by the first sign-in. */
+const noPasswordYet = (u: StaffMember) => u.force_password_change ?? u.last_login == null;
+
 function UserStatusBadge({ user }: { user: StaffMember }) {
   if (user.is_suspended) return <StatusBadge status="SUSPENDED" label="Suspended" />;
   if (!user.is_active) return <StatusBadge status="INACTIVE" />;
-  if (user.last_login == null) return <StatusBadge status="PENDING" label="Invite pending" />;
+  if (user.last_login == null && noPasswordYet(user)) return <StatusBadge status="PENDING" label="Invite pending" />;
   return <StatusBadge status="ACTIVE" />;
 }
 
@@ -897,19 +961,15 @@ const ROLE_BADGE: Record<string, string> = {
 };
 
 // The user confirm dialog's wording, one entry per action (a missing one is a type error).
-const USER_ACTIONS: Record<'suspend' | 'activate' | 'reset', {
-  title: string; label: string; variant: 'danger' | 'warning' | 'primary'; describe: (name: string, email: string) => string;
+const USER_ACTIONS: Record<'suspend' | 'activate', {
+  title: string; label: string; variant: 'danger' | 'primary'; describe: (name: string) => string;
 }> = {
   suspend: { title: 'Suspend User', label: 'Suspend', variant: 'danger',
     // Says what happens, not "are you sure" (w5-b6 group 4a).
     describe: (n) => `${n} will be signed out straight away and can't sign in until you activate them again. Their records are kept.` },
   activate: { title: 'Activate User', label: 'Activate', variant: 'primary',
-    describe: (n) => `Are you sure you want to activate ${n}?` },
-  // Not destructive, so no red (w5-b6), but it signs the user out on every
-  // device: amber warning icon, blue button (owner, 23 Nov). It names the
-  // address so a wrong or stale email is caught before the link is sent.
-  reset: { title: 'Reset Password', label: 'Send reset link', variant: 'warning',
-    describe: (n, email) => `${n} will be signed out on every device and their current password will stop working. We'll email a link to ${email} so they can set a new one.` },
+    // Owner, 27 Dec 2026: a stolen password must not come back to life.
+    describe: (n) => `${n}'s old password will no longer work. We'll email them a link to set a new one.` },
 };
 
 function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
@@ -963,6 +1023,9 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
   useEffect(() => { setReason(''); setReasonError(''); }, [confirm]);
   const [invitePanel, setInvitePanel] = useState(false);
   const [form, setForm] = useState<UserCreateInput>(EMPTY_USER_FORM);
+  const [tried, setTried] = useState(false); // as on Organisations
+  const empty: Partial<Record<keyof typeof STAFF_REQUIRED, string>> = emptyFields(form, form.role === 'SUPERADMIN' ? PERSON_REQUIRED : STAFF_REQUIRED);
+  const errors = tried ? empty : {};
   const [saving, setSaving] = useState(false);
   const [justResent, setJustResent] = useState<Set<string>>(new Set());
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -975,6 +1038,7 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
   const { data: orgOptions } = useApi<Paginated<OrgSummary>>(ENDPOINTS.SA_ORGS);
 
   function openInvite() {
+    setTried(false);
     setForm(EMPTY_USER_FORM);
     setInvitePanel(true);
   }
@@ -982,18 +1046,17 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
   useEffect(() => {
     if (!inviteOrg) return;
     setPresetOrg(inviteOrg);
+    setTried(false);
     setForm({ ...EMPTY_USER_FORM, organization: inviteOrg.id, role: 'ORGANIZATION_ADMIN' });
     setInvitePanel(true);
     onInviteOpened?.();
   }, [inviteOrg, onInviteOpened]);
 
   async function submitInvite() {
-    if (!form.email || !form.first_name || !form.last_name || !form.role) {
-      toast.error('Please fill in all required fields');
-      return;
-    }
-    if (form.role !== 'SUPERADMIN' && !form.organization) {
-      toast.error('Please select an organisation');
+    const [firstEmpty] = Object.keys(empty);
+    if (firstEmpty) {
+      setTried(true);
+      document.getElementById(`invite-${firstEmpty}`)?.focus();
       return;
     }
     setSaving(true);
@@ -1019,21 +1082,15 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
       if (confirm.action === 'suspend') {
         await apiAction(ENDPOINTS.SA_USER_SUSPEND(confirm.user.id), 'POST', { reason: reason.trim() });
         toast.success('User suspended');
-      } else if (confirm.action === 'reset') {
-        // A 429 lands in the catch below; no retry (backend #319).
-        await apiAction(ENDPOINTS.SA_USER_SEND_RESET(confirm.user.id), 'POST');
-        toast.success('Password reset link sent');
       } else {
         await apiAction(ENDPOINTS.SA_USER_ACTIVATE(confirm.user.id), 'POST');
         toast.success('User activated');
       }
-      // A reset changes nothing the list shows; the detail reload below
-      // picks up "must change password".
-      if (confirm.action !== 'reset') refetch();
+      refetch();
       if (detailId === confirm.user.id) detail.refetch();
     } catch (e) {
-      const fieldError = (e as { data?: { details?: { reason?: string[] } } }).data?.details?.reason?.[0];
-      if (confirm.action === 'suspend' && e instanceof ClientApiError && e.status === 400 && fieldError) {
+      const fieldError = refusedReason(e);
+      if (confirm.action === 'suspend' && fieldError) {
         setReasonError(fieldError);
         keepOpen = true; // dialog stays open, text intact
       } else {
@@ -1083,7 +1140,7 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
     { key: 'joined', header: 'Joined', className: 'whitespace-nowrap', render: (u) => <span className="text-xs text-text-soft">{u.date_joined ? formatDate(u.date_joined) : '–'}</span> },
     { key: 'actions', header: 'Actions', render: (u) => (
       <div className="flex items-center gap-1.5">
-        {u.is_active && u.last_login == null && (
+        {u.is_active && noPasswordYet(u) && (
           <button onClick={() => resend(u)} className="border border-border rounded-md px-2.5 py-1 text-[11.5px] font-semibold text-primary hover:bg-chip transition-colors whitespace-nowrap">
             {justResent.has(u.id) ? 'Invite sent ✓' : 'Resend'}
           </button>
@@ -1164,10 +1221,7 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
         pageSize={20}
       />
 
-      {/* w2-k2: read-only account facts. w5-b1 / FLAG-252: Reset password
-          emails the user a one-time link. Only for users who have signed in
-          and are active, and never on your own account (it would sign you
-          out with a dead password). Pending invites use Resend in the row. */}
+      {/* w2-k2: read-only account facts. No password reset here (owner, 27 Dec 2026). */}
       <SlidePanel
         open={!!detailId}
         onClose={() => setDetailId(null)}
@@ -1176,9 +1230,6 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
         // Your own active account has no buttons: pass no footer, not an empty bar.
         footer={detail.data && (!detail.data.is_active || detail.data.id !== currentUserId) ? (
           <>
-            {detail.data.is_active && detail.data.last_login != null && (
-              <Button variant="secondary" className="flex-1" onClick={() => setConfirm({ user: detail.data!, action: 'reset' })}>Reset password</Button>
-            )}
             {detail.data.is_active
               ? <Button variant="dangerOutline" className="flex-1" onClick={() => setConfirm({ user: detail.data!, action: 'suspend' })}>Suspend</Button>
               : <Button className="flex-1" onClick={() => setConfirm({ user: detail.data!, action: 'activate' })}>Activate</Button>}
@@ -1253,8 +1304,8 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
         </FormSection>
         {form.role !== 'SUPERADMIN' && (
           <>
-            <Field label="Organisation">
-              <select className={inputClass} value={form.organization} onChange={(e) => setForm({ ...form, organization: e.target.value })}>
+            <Field label="Organisation" id="invite-organization" error={errors.organization}>
+              <select {...control('invite-organization', errors.organization)} className={inputClass} value={form.organization} onChange={(e) => setForm({ ...form, organization: e.target.value })}>
                 <option value="">Select organisation…</option>
                 {presetOrg && !orgOptions?.results.some((o) => o.id === presetOrg.id) && (
                   <option value={presetOrg.id}>{presetOrg.name}</option>
@@ -1262,8 +1313,8 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
                 {orgOptions?.results.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
               </select>
             </Field>
-            <Field label="Role">
-              <select className={inputClass} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+            <Field label="Role" id="invite-role" error={errors.role}>
+              <select {...control('invite-role', errors.role)} className={inputClass} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
                 <option value="">Select role…</option>
                 <option value="ORGANIZATION_ADMIN">Org Admin</option>
                 <option value="DOCTOR">Doctor</option>
@@ -1281,15 +1332,15 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <Field label="First name">
-            <input className={inputClass} value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} />
+          <Field label="First name" id="invite-first_name" error={errors.first_name}>
+            <input {...control('invite-first_name', errors.first_name)} className={inputClass} value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} />
           </Field>
-          <Field label="Last name">
-            <input className={inputClass} value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
+          <Field label="Last name" id="invite-last_name" error={errors.last_name}>
+            <input {...control('invite-last_name', errors.last_name)} className={inputClass} value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} />
           </Field>
         </div>
-        <Field label="Email">
-          <input type="email" className={inputClass} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+        <Field label="Email" id="invite-email" error={errors.email}>
+          <input {...control('invite-email', errors.email)} type="email" className={inputClass} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
         </Field>
         <Field label="Phone (optional)">
           <input className={inputClass} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
@@ -1302,18 +1353,13 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
         onConfirm={runAction}
         loading={working}
         title={confirm ? USER_ACTIONS[confirm.action].title : ''}
-        description={confirm ? USER_ACTIONS[confirm.action].describe(`${confirm.user.first_name} ${confirm.user.last_name}`, confirm.user.email) : ''}
+        description={confirm ? USER_ACTIONS[confirm.action].describe(`${confirm.user.first_name} ${confirm.user.last_name}`) : ''}
         confirmLabel={confirm ? USER_ACTIONS[confirm.action].label : ''}
         confirmVariant={confirm ? USER_ACTIONS[confirm.action].variant : 'primary'}
         confirmDisabled={confirm?.action === 'suspend' && !reason.trim()}
       >
         {confirm?.action === 'suspend' && (
-          <div>
-            <label htmlFor="suspend-reason" className="block text-xs font-medium text-text-soft mb-1">Reason (required)</label>
-            <textarea id="suspend-reason" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className={`${formInputClass} h-auto py-2`} />
-            <p className="text-[11px] text-text-soft mt-1">Recorded in the audit log.</p>
-            {reasonError && <p role="alert" className="text-xs font-semibold text-danger mt-1">{reasonError}</p>}
-          </div>
+          <SuspendReason value={reason} onChange={setReason} error={reasonError} />
         )}
       </ConfirmDialog>
     </div>
@@ -1518,24 +1564,14 @@ function MessagesPage({ onChanged }: { onChanged: () => void }) {
 
 // ─── Audit Logs page (FLAG-061) ───────────────────────────────────
 
-const ACTION_LABELS: Record<AuditAction, string> = {
-  CREATE: 'Created', READ: 'Viewed', UPDATE: 'Updated', DELETE: 'Deleted',
-  LOGIN: 'Signed in', LOGIN_FAILURE: 'Failed sign-in', LOGOUT: 'Signed out',
-  PERMISSION_DENIED: 'Access denied', PRINT: 'Printed', RATE_LIMITED: 'Rate-limited',
-  EXPORT: 'Exported', SHARE: 'Shared',
-};
-
-function actionLabel(action: string): string {
-  return ACTION_LABELS[action as AuditAction] ?? action;
-}
-
 /** Who did it. `user_email` is '' only for entries with no signed-in user. */
 function Performer({ log }: { log: AuditLogEntry }) {
   if (!log.user_email) return <span className="text-xs text-text-soft">System</span>;
+  if (log.user_email === 'anonymous') return <span className="text-xs text-text-soft">Unknown</span>;
   return (
     <div>
       <div className="text-[12.5px] text-ink">{log.user_email}</div>
-      {log.user_role && <div className="text-[11px] text-text-soft">{roleLabel(log.user_role)}</div>}
+      {log.user_role && log.user_role !== 'ANONYMOUS' && <div className="text-[11px] text-text-soft">{roleLabel(log.user_role)}</div>}
     </div>
   );
 }
@@ -1549,12 +1585,15 @@ function auditColumns({ compact = false } = {}): DataTableColumn<AuditLogEntry>[
   const by: DataTableColumn<AuditLogEntry> = { key: 'by', header: 'Performed By', render: (log) => <Performer log={log} /> };
   const what: DataTableColumn<AuditLogEntry> = {
     key: 'what', header: compact ? 'Event' : 'Action', className: 'max-w-sm',
-    render: (log) => (
-      <div>
-        <div className="text-[12.5px] font-semibold text-ink">{actionLabel(log.action)}{log.resource_type ? ` · ${log.resource_type}` : ''}</div>
-        {log.resource_repr && <div className="text-[11.5px] text-text-soft">{truncate(log.resource_repr, compact ? 60 : 90)}</div>}
-      </div>
-    ),
+    render: (log) => {
+      const { title, detail } = describeAudit(log);
+      return (
+        <div title={log.resource_repr}>
+          <div className="text-[12.5px] font-semibold text-ink">{title}</div>
+          {detail && <div className="text-[11.5px] text-text-soft">{truncate(detail, compact ? 60 : 160)}</div>}
+        </div>
+      );
+    },
   };
   if (compact) return [what, by, when];
   const why: DataTableColumn<AuditLogEntry> = {
@@ -1648,7 +1687,7 @@ function AuditPage() {
           <div className="flex flex-wrap items-center gap-2.5">
             <select
               aria-label="Action"
-              className={`${filterClass} w-auto`}
+              className={`${filterClass} w-40`}
               value={action}
               onChange={(e) => setAction(e.target.value)}
             >

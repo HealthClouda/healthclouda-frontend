@@ -344,13 +344,14 @@ export interface StaffMember {
   last_login?: string | null;
   /** Suspended (soft-deleted), not merely inactive. Backend FLAG-647: on the list and the detail. */
   is_suspended?: boolean;
+  /** True until they set their own password. */
+  force_password_change?: boolean;
   organization?: { id: string; name: string; org_id: string } | null;
 }
 
 // GET /auth/users/<id>/ — UserDetail in the live schema (verified 2026-10-24):
-// the list fields plus two the list does not carry.
+// the list fields plus when the password was last changed.
 export interface StaffMemberDetail extends StaffMember {
-  /** True until the user sets their own password (invite, or an admin reset). */
   force_password_change: boolean;
   password_changed_at: string | null;
 }
@@ -655,6 +656,8 @@ export interface PatientDetail {
   age?: number;
   gender?: string;
   has_portal_account: boolean;
+  /** Absent on a server that predates it. */
+  portal_password_set?: boolean;
   is_active?: boolean;
   // Build 2 / FLAG-575 (apps/patients/models.py, apps/patients/serializers.py
   // PatientDetailSerializer). True whenever this record was created by the
@@ -999,6 +1002,7 @@ export interface Prescription {
 // "System". `user_email` is '' for entries with no signed-in user.
 export type AuditAction =
   | 'CREATE' | 'READ' | 'UPDATE' | 'DELETE' | 'LOGIN' | 'LOGIN_FAILURE' | 'LOGOUT'
+  | 'UNAUTHENTICATED' | 'CROSS_ORG_ACCESS' | 'PASSWORD_RESET_BY_ADMIN' | 'SETUP_EMAIL_RESENT'
   | 'PERMISSION_DENIED' | 'PRINT' | 'RATE_LIMITED' | 'EXPORT' | 'SHARE';
 
 export interface AuditLogEntry {
@@ -1014,6 +1018,9 @@ export interface AuditLogEntry {
   reason: string;
   ip_address: string | null;
   created_at: string;
+  /** Superadmin only. `changed` alone for encrypted fields and records of care. */
+  changes?: Record<string, { old?: string | null; new?: string | null; changed?: boolean }>;
+  metadata?: Record<string, unknown>;
 }
 
 // ═══ Duplicate-patient merge queue (build 2 PR B — backend FLAG-373) ═══

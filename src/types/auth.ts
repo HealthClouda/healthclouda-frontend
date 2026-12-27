@@ -50,6 +50,7 @@ export interface SetupTokenInfo {
   last_name: string;
   role: Role;
   organization_name: string | null;
+  organization_slug?: string | null;
   organization_logo: string | null;
 }
 

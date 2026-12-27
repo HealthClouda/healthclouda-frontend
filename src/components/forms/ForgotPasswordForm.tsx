@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -61,11 +60,6 @@ export function ForgotPasswordForm({ orgSlug, orgName, orgLogo }: Props) {
       orgLogo={orgLogo}
       backHref={backPath}
       backLabel="Back to Login"
-      footer={
-        <Link href={backPath} className="inline-flex items-center gap-1.5 font-heading text-sm font-bold text-primary hover:underline">
-          ← Back to login
-        </Link>
-      }
     >
       <form method="post" onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
         <TextField
@@ -88,6 +82,10 @@ export function ForgotPasswordForm({ orgSlug, orgName, orgLogo }: Props) {
           {isSubmitting || leaving ? 'Sending…' : 'Reset Password'}
         </button>
       </form>
+
+      <p className="mt-4 text-center text-[13.5px] text-[#6b7280]">
+        New here? Use the link in your invitation email.
+      </p>
     </AuthCard>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { SetPasswordForm } from './SetPasswordForm';
 
 /**
@@ -55,6 +55,7 @@ describe('SetPasswordForm', () => {
     const email = screen.getByDisplayValue('doctor@demo.test');
     expect(email).toHaveAttribute('readonly');
     expect(screen.getByRole('button', { name: 'Set Password' })).toBeDisabled();
+    expect(screen.getAllByRole('link', { name: /back to login/i })).toHaveLength(1);
   });
 
   it('omits the org phrase when organization_name is null (org-less invite)', async () => {
@@ -105,5 +106,31 @@ describe('SetPasswordForm', () => {
     expect(await screen.findByText('Invalid or expired link')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Request a new link' })).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  // A patient has an organisation-less account; staff and superadmins have their own sign-in pages.
+  it.each([
+    ['DOCTOR', 'demo-clinic', '/demo-clinic/signin'],
+    ['ORGANIZATION_ADMIN', 'demo-clinic', '/demo-clinic/signin'],
+    ['SUPERADMIN', null, '/superadmin/signin'],
+    ['PATIENT', null, '/signin'],
+  ])('sends a %s to their own sign-in page', async (role, organization_slug, expected) => {
+    search = 'token=t1';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn()
+        .mockResolvedValueOnce(jsonRes({ ...validInfo, role, organization_slug }))
+        .mockResolvedValueOnce(jsonRes({ message: 'ok' })),
+    );
+    render(<SetPasswordForm />);
+
+    fireEvent.change(await screen.findByPlaceholderText(/enter your password/i), { target: { value: 'GoodPass#1' } });
+    for (const link of screen.getAllByRole('link', { name: /back to login/i })) {
+      expect(link).toHaveAttribute('href', expected);
+    }
+    fireEvent.change(screen.getByPlaceholderText(/confirm your password/i), { target: { value: 'GoodPass#1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Set Password' }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith(expected));
   });
 });

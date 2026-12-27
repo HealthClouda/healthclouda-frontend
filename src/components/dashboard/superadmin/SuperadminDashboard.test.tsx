@@ -120,6 +120,14 @@ beforeEach(() => {
   dataActionMock.mockResolvedValue({});
 });
 
+/** Suspend the organisation on screen, giving the reason the dialog asks for. */
+function suspendOrg() {
+  fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
+  const dialog = screen.getByRole('dialog');
+  fireEvent.change(within(dialog).getByRole('textbox', { name: /reason/i }), { target: { value: ' licence withdrawn ' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Suspend' }));
+}
+
 async function openPage(name: string, expectText: string) {
   render(<SuperadminDashboard user={user} initialStats={stats} />);
   fireEvent.click(screen.getByRole('button', { name }));
@@ -340,12 +348,42 @@ describe('Superadmin — Organisations page', () => {
     expect(screen.getByRole('textbox', { name: /search organisations/i })).toBeInTheDocument();
   });
 
-  it('suspend action still calls the superadmin suspend endpoint, not generic org DELETE', async () => {
+  it('suspending an organisation needs a reason, and a refused one keeps the dialog and the text', async () => {
     await openPage('Organisations', 'Demo Clinic');
     fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Suspend' }));
+    const dialog = screen.getByRole('dialog');
+    const go = within(dialog).getByRole('button', { name: 'Suspend' });
+    const box = within(dialog).getByRole('textbox', { name: /reason/i });
+    expect(go).toBeDisabled();
+    fireEvent.change(box, { target: { value: '   ' } });
+    expect(go).toBeDisabled();
+    dataActionMock.mockRejectedValueOnce(new ClientApiError(400, { code: 'BAD_REQUEST', details: { reason: ['Too long.'] }, error: 'reason: Too long.' }, 'reason: Too long.'));
+    fireEvent.change(box, { target: { value: 'because' } });
+    fireEvent.click(go);
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('Too long.'));
+    expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: /reason/i })).toHaveValue('because');
+    // Reopened, it starts empty.
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
+    expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: /reason/i })).toHaveValue('');
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).toBeNull();
+  });
+
+  it('activating an organisation asks for no reason', async () => {
+    dataGetMock.mockImplementation(async (path: string) =>
+      path.startsWith('/org/') ? { ...orgsEnvelope, results: [{ ...activeOrg, is_active: false }] } : { count: 0, next: null, previous: null, results: [] });
+    await openPage('Organisations', 'Demo Clinic');
+    fireEvent.click(screen.getByRole('button', { name: 'Activate' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Activate Organisation' });
+    expect(within(dialog).queryByRole('textbox')).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Activate' })).toBeEnabled();
+  });
+
+  it('suspend action still calls the superadmin suspend endpoint, not generic org DELETE', async () => {
+    await openPage('Organisations', 'Demo Clinic');
+    suspendOrg();
     await waitFor(() => {
-      expect(dataActionMock).toHaveBeenCalledWith('/superadmin/organizations/org-1/suspend/', 'POST', undefined);
+      expect(dataActionMock).toHaveBeenCalledWith('/superadmin/organizations/org-1/suspend/', 'POST', { reason: 'licence withdrawn' });
     });
   });
 });
@@ -423,9 +461,8 @@ describe('Superadmin — organisation detail view (w2-k1)', () => {
   it('suspending from the detail view uses the superadmin endpoint and re-reads the org', async () => {
     await openOrgDetail();
     dataGetMock.mockClear();
-    fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Suspend' }));
-    await waitFor(() => expect(dataActionMock).toHaveBeenCalledWith('/superadmin/organizations/org-1/suspend/', 'POST', undefined));
+    suspendOrg();
+    await waitFor(() => expect(dataActionMock).toHaveBeenCalledWith('/superadmin/organizations/org-1/suspend/', 'POST', { reason: 'licence withdrawn' }));
     await waitFor(() => expect(dataGetMock).toHaveBeenCalledWith('/org/org-1/'));
   });
 
@@ -449,8 +486,7 @@ describe('Superadmin — organisation detail view (w2-k1)', () => {
       }
       return { count: 0, next: null, previous: null, results: [] };
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Suspend' }));
+    suspendOrg();
 
     await waitFor(() => expect(screen.getByRole('region', { name: 'Staff by role' })).toHaveTextContent(/no active staff/i));
     await waitFor(() => expect(staffRow()).toHaveTextContent(/inactive/i));
@@ -460,8 +496,7 @@ describe('Superadmin — organisation detail view (w2-k1)', () => {
   // `${action}d`, so it read "suspendd" and "verifyd".
   it('confirms in plain English: "Organisation suspended successfully"', async () => {
     await openOrgDetail();
-    fireEvent.click(screen.getByRole('button', { name: 'Suspend' }));
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Suspend' }));
+    suspendOrg();
     // The Toaster isn't rendered here; the message lands in the toast store.
     const { useToastStore } = await import('@/store/toast');
     await waitFor(() => expect(useToastStore.getState().toasts.map((t) => t.message))
@@ -719,56 +754,21 @@ describe('Superadmin — user detail panel (w2-k2)', () => {
     await waitFor(() => expect(dataActionMock).toHaveBeenCalledWith('/auth/users/u-2/suspend/', 'POST', { reason: 'left the clinic' }));
   });
 
-  // w5-b1 / FLAG-252: backend #309 emails the user a one-time link; the admin
-  // never sees a password. The reset also signs the user out everywhere, so it
-  // goes through a confirm dialog that says so.
-  async function openResetConfirm() {
+  // Owner, 27 Dec 2026: nobody resets somebody else's password. A forgotten one goes
+  // through the forgot-password page; an invite can be resent from the table.
+  it('offers no password reset, on an active user or any other', async () => {
     const panel = await openDetail();
-    fireEvent.click(within(panel).getByRole('button', { name: /reset password/i }));
-    const confirm = screen.getAllByRole('dialog').find((d) => d !== panel)!;
-    expect(confirm.textContent).toMatch(/signed out on every device/i);
-    return confirm;
-  }
-
-  it('Reset password confirms, then POSTs /auth/users/<id>/send-password-reset/', async () => {
-    const confirm = await openResetConfirm();
-    fireEvent.click(within(confirm).getByRole('button', { name: /send reset link/i }));
-    await waitFor(() => expect(dataActionMock)
-      .toHaveBeenCalledWith('/auth/users/u-2/send-password-reset/', 'POST', undefined));
-    const { useToastStore } = await import('@/store/toast');
-    await waitFor(() => expect(useToastStore.getState().toasts.map((t) => t.message))
-      .toContain('Password reset link sent'));
+    expect(within(panel).getByRole('button', { name: 'Suspend' })).toBeInTheDocument(); // control
+    expect(within(panel).queryByRole('button', { name: /reset|password/i })).toBeNull();
   });
 
-  it('a throttled reset (429) shows the message and does not retry', async () => {
-    const { useToastStore } = await import('@/store/toast');
-    useToastStore.setState({ toasts: [] }); // earlier tests leave toasts in the store
-    dataActionMock.mockRejectedValueOnce(
-      new ClientApiError(429, null, 'Too many requests. Please try again shortly.'));
-    const confirm = await openResetConfirm();
-    fireEvent.click(within(confirm).getByRole('button', { name: /send reset link/i }));
-    await waitFor(() => expect(useToastStore.getState().toasts.map((t) => t.message))
-      .toContain('Too many requests. Please try again shortly.'));
-    expect(useToastStore.getState().toasts.map((t) => t.message)).not.toContain('Password reset link sent');
-    expect(dataActionMock.mock.calls.filter(([p]) => p === '/auth/users/u-2/send-password-reset/'))
-      .toHaveLength(1);
-  });
-
-  // Suspended: can't sign in anyway. Pending: never signed in, so "signed out,
-  // password stops working" is untrue (Resend in the row is the action).
-  // Own account (signed in as sa1): would sign the admin out with a dead password.
-  it.each([
-    ['a suspended user', { is_active: false }],
-    ['an invite-pending user', { last_login: null }],
-    ['your own account', { id: 'sa1' }],
-  ])('offers no Reset password on %s', async (_label, override) => {
+  it('your own account has no buttons', async () => {
     const base = dataGetMock.getMockImplementation()!;
     dataGetMock.mockImplementation(async (path: string) =>
-      path === '/auth/users/u-2/' ? { ...activeUserDetail, ...override } : base(path));
+      path === '/auth/users/u-2/' ? { ...activeUserDetail, id: 'sa1' } : base(path));
     const panel = await openDetail();
-    // Loaded-anchor is the email: on your own account Suspend is hidden too (#227).
     expect(within(panel).getByText('amara@demo-clinic.test')).toBeInTheDocument();
-    expect(within(panel).queryByRole('button', { name: /reset password/i })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: 'Suspend' })).toBeNull();
   });
 });
 
@@ -1137,6 +1137,21 @@ describe('Superadmin — Users page', () => {
     expect(activeRow.textContent).not.toMatch(/resend/i);
   });
 
+  // The rule is the password, not the sign-in (owner, 27 Dec 2026).
+  it.each([
+    ['set a password but has not signed in yet', { force_password_change: false, last_login: null }, 'Active', false],
+    ['has not set a password', { force_password_change: true, last_login: null }, 'Invite pending', true],
+    ['was left without a password by an old reset', { force_password_change: true, last_login: '2026-08-13T09:00:00Z' }, 'Active', true],
+  ])('somebody who %s', async (_who, fields, status, canResend) => {
+    dataGetMock.mockImplementation(async (path: string) => path.startsWith('/auth/users/')
+      ? { count: 1, next: null, previous: null, results: [{ ...pendingUser, ...fields }] }
+      : { count: 0, next: null, previous: null, results: [] });
+    await openPage('Users', 'Chidi Okafor');
+    const row = screen.getByText('Chidi Okafor').closest('tr')!;
+    expect(within(row).getByText(status)).toBeInTheDocument();
+    expect(within(row).queryAllByRole('button', { name: 'Resend' })).toHaveLength(canResend ? 1 : 0);
+  });
+
   it('resend calls POST /auth/users/<id>/resend-setup-email/', async () => {
     await openPage('Users', 'Chidi Okafor');
     fireEvent.click(screen.getByRole('button', { name: /resend/i }));
@@ -1298,7 +1313,20 @@ describe('FLAG-061 — Audit Logs show who, what and why', () => {
   it('shows the reason and the record that was touched', async () => {
     await openPage('Audit Logs', 'Off-duty doctor named as attending on admission');
     expect(screen.getAllByText(/Admission/).length).toBeGreaterThan(0);
-    expect(screen.getByText('Patient HCL-A2XLXC')).toBeInTheDocument();
+    expect(screen.getByText('Viewed Patient HCL-A2XLXC')).toBeInTheDocument();
+  });
+
+  it('reads as sentences: no codes and no addresses', async () => {
+    dataGetMock.mockImplementation(async (path: string) => path.startsWith('/audit/logs/')
+      ? { count: 2, next: null, previous: null, results: [
+        { ...overrideEntry, id: 'a', user_email: 'anonymous', user_role: 'ANONYMOUS', action: 'UNAUTHENTICATED', resource_type: 'Doctor', resource_repr: 'UNAUTHENTICATED /api/v1/doctor/dashboard/', metadata: { status_code: 401 } },
+        { ...overrideEntry, id: 'b', action: 'UPDATE', resource_type: 'Organization', resource_repr: 'ZZ Test Hospital (HCL-NG-ZZ-TEST-AB12)', reason: 'Licence withdrawn', changes: { is_active: { old: 'True', new: 'False' } } },
+      ] } : { count: 0, next: null, previous: null, results: [] });
+    await openPage('Audit Logs', 'Suspended ZZ Test Hospital');
+    const table = screen.getByRole('table');
+    expect(table).toHaveTextContent('Not signed in');
+    expect(table).not.toHaveTextContent(/UNAUTHENTICATED|ANONYMOUS|anonymous|\/api\//);
+    expect(within(screen.getByLabelText('Action')).getByRole('option', { name: 'Not signed in' })).toHaveValue('UNAUTHENTICATED');
   });
 
   it('says "System" only when the entry really has no user', async () => {
@@ -1404,6 +1432,14 @@ describe('Superadmin — Users page: a suspended user (w5-b2, backend FLAG-647)'
     // Positive control: the never-signed-in active user is still "Invite pending".
     const pending = screen.getByText('Chidi Okafor').closest('tr')!;
     expect(within(pending).getByText('Invite pending')).toBeInTheDocument();
+  });
+
+  it('says that activating somebody means a new password', async () => {
+    await openPage('Users', 'Sani Bello');
+    const row = screen.getByText('Sani Bello').closest('tr')!;
+    fireEvent.click(within(row).getByRole('button', { name: 'Activate' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Activate User' });
+    expect(dialog).toHaveTextContent("Sani Bello's old password will no longer work. We'll email them a link to set a new one.");
   });
 
   it('offers Activate but not Resend on a suspended row', async () => {
@@ -1542,24 +1578,6 @@ describe('w5-b6 group 2 — red is reserved for the destructive confirm', () => 
     expect(isSolidRed(within(panel).getByRole('button', { name: 'Suspend' }))).toBe(false);
   });
 
-  it('reset password confirm: an amber warning, not red, and names the address the link goes to', async () => {
-    await openPage('Users', 'Amara Nwosu');
-    fireEvent.click(screen.getByRole('button', { name: /view details for amara nwosu/i }));
-    const panel = screen.getByRole('dialog');
-    await waitFor(() => expect(within(panel).getByText('+2348011111111')).toBeInTheDocument());
-    fireEvent.click(within(panel).getByRole('button', { name: /reset password/i }));
-    const send = await screen.findByRole('button', { name: /send reset link/i });
-    expect(isSolidRed(send)).toBe(false);
-    expect(send.className).toMatch(/(^|\s)bg-primary(\s|$)/);
-    expect(screen.getByText(/email a link to amara@demo-clinic\.test/i)).toBeInTheDocument();
-    // It signs the user out on every device (owner, 23 Nov): amber warning
-    // triangle, not the blue "i" of routine information.
-    const dialog = screen.getAllByRole('dialog').find((d) => d !== panel)!;
-    const icon = dialog.querySelector('[data-icon="warning"]');
-    expect(icon).not.toBeNull();
-    expect(icon!.parentElement!.className).toContain('bg-warning-bg');
-  });
-
   it('panel footers: Cancel is not stretched to the size of the main action', async () => {
     await openPage('Organisations', 'Demo Clinic');
     fireEvent.click(screen.getByRole('button', { name: /add organisation/i }));
@@ -1664,7 +1682,7 @@ describe('w5-b6 group 3a — one address per screen', () => {
 describe('w5-b6 group 3c — layout', () => {
   it('top bar: a breadcrumb on an organisation page, and its first step goes back', async () => {
     await openOrgDetail();
-    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
     expect(within(crumbs).getByText('Demo Clinic').closest('li')).toHaveAttribute('aria-current', 'page');
     // Review of #233: the page keeps a level-1 heading while the breadcrumb shows.
     // Two in jsdom (no CSS): the breadcrumb's, and the phone-only one (group 5);
@@ -1801,6 +1819,36 @@ describe('w5-b6 group 4b — Add Organisation', () => {
     expect(dataActionMock).not.toHaveBeenCalledWith('/org/', 'POST', expect.anything());
   });
 
+  it('says which required fields are empty, goes to the first, and clears each as it is filled', async () => {
+    const panel = await openAdd();
+    const field = (name: string) => within(panel).getByLabelText(name);
+    expect(field('Organisation name')).not.toBeInvalid(); // nothing is wrong yet
+    fireEvent.change(field('Organisation name'), { target: { value: '   ' } });
+    fireEvent.change(field('City'), { target: { value: 'Abuja' } });
+    fireEvent.click(within(panel).getByRole('button', { name: /^add organisation$/i }));
+
+    expect(field('Organisation name')).toBeInvalid(); // spaces are not a name
+    expect(field('Organisation name')).toHaveAccessibleDescription('Enter the organisation name.');
+    expect(field('Organisation name')).toHaveFocus();
+    expect(field('Type')).toHaveAccessibleDescription('Choose a type.');
+    for (const name of ['Email', 'Address', 'State']) expect(field(name)).toBeInvalid();
+    for (const name of ['City', 'Phone (optional)', 'Licence number (optional)']) expect(field(name)).not.toBeInvalid();
+    expect(dataActionMock).not.toHaveBeenCalled();
+
+    fireEvent.change(field('Type'), { target: { value: 'HOSPITAL' } });
+    expect(field('Type')).not.toBeInvalid();
+    expect(field('Email')).toBeInvalid();
+  });
+
+  it('opens clean after a refused try', async () => {
+    const panel = await openAdd();
+    fireEvent.click(within(panel).getByRole('button', { name: /^add organisation$/i }));
+    expect(within(panel).getByLabelText('Type')).toBeInvalid();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: /add organisation/i }));
+    expect(within(screen.getByRole('dialog')).getByLabelText('Type')).not.toBeInvalid();
+  });
+
   it('is in three headed sections, with "(optional)" instead of asterisks', async () => {
     const panel = await openAdd();
     for (const s of ['Facility', 'Contact', 'Location']) expect(within(panel).getByRole('group', { name: s })).toBeInTheDocument();
@@ -1876,6 +1924,20 @@ describe('w5-b6 group 4b — Invite User asks "who for" first', () => {
     await waitFor(() => expect(dataActionMock).toHaveBeenCalledWith('/auth/users/', 'POST', expect.objectContaining({ role: 'SUPERADMIN' })));
     const [, , body] = dataActionMock.mock.calls.find((c) => c[0] === '/auth/users/')!;
     expect(body).not.toHaveProperty('organization');
+  });
+
+  it('says which fields are empty, and asks a platform super admin for no organisation or role', async () => {
+    const panel = await openInvite();
+    fireEvent.click(within(panel).getByRole('button', { name: /send invitation/i }));
+    expect(within(panel).getByLabelText('Organisation')).toHaveAccessibleDescription('Choose an organisation.');
+    expect(within(panel).getByLabelText('Organisation')).toHaveFocus();
+    for (const name of ['Role', 'First name', 'Last name', 'Email']) expect(within(panel).getByLabelText(name)).toBeInvalid();
+    expect(within(panel).getByLabelText('Phone (optional)')).not.toBeInvalid();
+    expect(dataActionMock).not.toHaveBeenCalled();
+
+    fireEvent.click(within(panel).getByRole('radio', { name: 'Platform super admin' }));
+    fireEvent.click(within(panel).getByRole('button', { name: /send invitation/i }));
+    expect(within(panel).getByLabelText('First name')).toHaveFocus();
   });
 
   it('switching back to staff clears the super admin role', async () => {
