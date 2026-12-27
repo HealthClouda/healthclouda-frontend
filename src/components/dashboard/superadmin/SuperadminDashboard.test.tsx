@@ -754,56 +754,21 @@ describe('Superadmin — user detail panel (w2-k2)', () => {
     await waitFor(() => expect(dataActionMock).toHaveBeenCalledWith('/auth/users/u-2/suspend/', 'POST', { reason: 'left the clinic' }));
   });
 
-  // w5-b1 / FLAG-252: backend #309 emails the user a one-time link; the admin
-  // never sees a password. The reset also signs the user out everywhere, so it
-  // goes through a confirm dialog that says so.
-  async function openResetConfirm() {
+  // Owner, 27 Dec 2026: nobody resets somebody else's password. A forgotten one goes
+  // through the forgot-password page; an invite can be resent from the table.
+  it('offers no password reset, on an active user or any other', async () => {
     const panel = await openDetail();
-    fireEvent.click(within(panel).getByRole('button', { name: /reset password/i }));
-    const confirm = screen.getAllByRole('dialog').find((d) => d !== panel)!;
-    expect(confirm.textContent).toMatch(/signed out on every device/i);
-    return confirm;
-  }
-
-  it('Reset password confirms, then POSTs /auth/users/<id>/send-password-reset/', async () => {
-    const confirm = await openResetConfirm();
-    fireEvent.click(within(confirm).getByRole('button', { name: /send reset link/i }));
-    await waitFor(() => expect(dataActionMock)
-      .toHaveBeenCalledWith('/auth/users/u-2/send-password-reset/', 'POST', undefined));
-    const { useToastStore } = await import('@/store/toast');
-    await waitFor(() => expect(useToastStore.getState().toasts.map((t) => t.message))
-      .toContain('Password reset link sent'));
+    expect(within(panel).getByRole('button', { name: 'Suspend' })).toBeInTheDocument(); // control
+    expect(within(panel).queryByRole('button', { name: /reset|password/i })).toBeNull();
   });
 
-  it('a throttled reset (429) shows the message and does not retry', async () => {
-    const { useToastStore } = await import('@/store/toast');
-    useToastStore.setState({ toasts: [] }); // earlier tests leave toasts in the store
-    dataActionMock.mockRejectedValueOnce(
-      new ClientApiError(429, null, 'Too many requests. Please try again shortly.'));
-    const confirm = await openResetConfirm();
-    fireEvent.click(within(confirm).getByRole('button', { name: /send reset link/i }));
-    await waitFor(() => expect(useToastStore.getState().toasts.map((t) => t.message))
-      .toContain('Too many requests. Please try again shortly.'));
-    expect(useToastStore.getState().toasts.map((t) => t.message)).not.toContain('Password reset link sent');
-    expect(dataActionMock.mock.calls.filter(([p]) => p === '/auth/users/u-2/send-password-reset/'))
-      .toHaveLength(1);
-  });
-
-  // Suspended: can't sign in anyway. Pending: never signed in, so "signed out,
-  // password stops working" is untrue (Resend in the row is the action).
-  // Own account (signed in as sa1): would sign the admin out with a dead password.
-  it.each([
-    ['a suspended user', { is_active: false }],
-    ['an invite-pending user', { last_login: null }],
-    ['your own account', { id: 'sa1' }],
-  ])('offers no Reset password on %s', async (_label, override) => {
+  it('your own account has no buttons', async () => {
     const base = dataGetMock.getMockImplementation()!;
     dataGetMock.mockImplementation(async (path: string) =>
-      path === '/auth/users/u-2/' ? { ...activeUserDetail, ...override } : base(path));
+      path === '/auth/users/u-2/' ? { ...activeUserDetail, id: 'sa1' } : base(path));
     const panel = await openDetail();
-    // Loaded-anchor is the email: on your own account Suspend is hidden too (#227).
     expect(within(panel).getByText('amara@demo-clinic.test')).toBeInTheDocument();
-    expect(within(panel).queryByRole('button', { name: /reset password/i })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: 'Suspend' })).toBeNull();
   });
 });
 
@@ -1170,6 +1135,21 @@ describe('Superadmin — Users page', () => {
     const activeRow = screen.getByText('Amara Nwosu').closest('tr')!;
     expect(pendingRow.querySelector('button[class*="text-primary"]')?.textContent).toMatch(/resend/i);
     expect(activeRow.textContent).not.toMatch(/resend/i);
+  });
+
+  // The rule is the password, not the sign-in (owner, 27 Dec 2026).
+  it.each([
+    ['set a password but has not signed in yet', { force_password_change: false, last_login: null }, 'Active', false],
+    ['has not set a password', { force_password_change: true, last_login: null }, 'Invite pending', true],
+    ['was left without a password by an old reset', { force_password_change: true, last_login: '2026-08-13T09:00:00Z' }, 'Active', true],
+  ])('somebody who %s', async (_who, fields, status, canResend) => {
+    dataGetMock.mockImplementation(async (path: string) => path.startsWith('/auth/users/')
+      ? { count: 1, next: null, previous: null, results: [{ ...pendingUser, ...fields }] }
+      : { count: 0, next: null, previous: null, results: [] });
+    await openPage('Users', 'Chidi Okafor');
+    const row = screen.getByText('Chidi Okafor').closest('tr')!;
+    expect(within(row).getByText(status)).toBeInTheDocument();
+    expect(within(row).queryAllByRole('button', { name: 'Resend' })).toHaveLength(canResend ? 1 : 0);
   });
 
   it('resend calls POST /auth/users/<id>/resend-setup-email/', async () => {
@@ -1588,24 +1568,6 @@ describe('w5-b6 group 2 — red is reserved for the destructive confirm', () => 
     await waitFor(() => expect(within(panel).getByText('+2348011111111')).toBeInTheDocument());
     expect(within(panel).queryByRole('button', { name: /^close$/i })).toBeNull();
     expect(isSolidRed(within(panel).getByRole('button', { name: 'Suspend' }))).toBe(false);
-  });
-
-  it('reset password confirm: an amber warning, not red, and names the address the link goes to', async () => {
-    await openPage('Users', 'Amara Nwosu');
-    fireEvent.click(screen.getByRole('button', { name: /view details for amara nwosu/i }));
-    const panel = screen.getByRole('dialog');
-    await waitFor(() => expect(within(panel).getByText('+2348011111111')).toBeInTheDocument());
-    fireEvent.click(within(panel).getByRole('button', { name: /reset password/i }));
-    const send = await screen.findByRole('button', { name: /send reset link/i });
-    expect(isSolidRed(send)).toBe(false);
-    expect(send.className).toMatch(/(^|\s)bg-primary(\s|$)/);
-    expect(screen.getByText(/email a link to amara@demo-clinic\.test/i)).toBeInTheDocument();
-    // It signs the user out on every device (owner, 23 Nov): amber warning
-    // triangle, not the blue "i" of routine information.
-    const dialog = screen.getAllByRole('dialog').find((d) => d !== panel)!;
-    const icon = dialog.querySelector('[data-icon="warning"]');
-    expect(icon).not.toBeNull();
-    expect(icon!.parentElement!.className).toContain('bg-warning-bg');
   });
 
   it('panel footers: Cancel is not stretched to the size of the main action', async () => {
