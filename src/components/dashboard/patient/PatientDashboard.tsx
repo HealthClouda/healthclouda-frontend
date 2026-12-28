@@ -273,7 +273,7 @@ function AppointmentsPage() {
             <button
               key={f}
               onClick={() => { setFilter(f); setPage(1); }}
-              className={`px-3 py-1.5 max-md:py-3.5 capitalize transition-colors ${filter === f ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-50'}`}
+              className={`px-3 max-sm:px-2 py-1.5 max-md:py-3.5 capitalize transition-colors ${filter === f ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-50'}`}
             >
               {f === '' ? 'All' : f}
             </button>
@@ -291,7 +291,7 @@ function AppointmentsPage() {
             return (
               <div key={a.id} className={`flex items-center gap-4 bg-white border rounded-xl px-5 py-4 transition-all hover:shadow-sm
                 ${isPast ? 'border-gray-100 opacity-70' : 'border-primary/15 hover:border-primary/30'}`}>
-                <div className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${isPast ? 'bg-gray-50' : 'bg-chip'}`}>
+                <div className={`max-sm:hidden w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${isPast ? 'bg-gray-50' : 'bg-chip'}`}>
                   <span className={`[&>svg]:w-5 [&>svg]:h-5 ${isPast ? 'text-gray-400' : 'text-primary'}`}><CalIcon /></span>
                 </div>
                 <div className="flex-1 min-w-0">

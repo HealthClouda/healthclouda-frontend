@@ -163,7 +163,8 @@ body {
 }
 
 /* iPhones zoom the whole page when a text box under 16px is tapped. Phones only
-   (950px covers one held sideways); a mouse keeps the design's size. */
+   (950px covers one held sideways); a mouse keeps the design's size.
+   Not the one-digit code boxes: they are already 22px. */
 @media (max-width: 950px) and (pointer: coarse) {
-  input:not([type='checkbox'], [type='radio']), select, textarea { font-size: 16px; }
+  input:not([type='checkbox'], [type='radio'], [maxlength='1']), select, textarea { font-size: 16px; }
 }
