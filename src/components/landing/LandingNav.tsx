@@ -1,7 +1,7 @@
 'use client';
 
+/* eslint-disable @next/next/no-html-link-for-pages -- on healthclouda.com, /signin is forwarded to beta (next.config.ts); next/link breaks the Back button there */
 import { useState, useEffect } from 'react';
-import Link from 'next/link';
 import Image from 'next/image';
 
 // Design: design_handoff_prelogin — fixed 68px white nav, blur, hairline
@@ -68,12 +68,12 @@ export function LandingNav() {
           >
             For organisations
           </button>
-          <Link
+          <a
             href="/signin"
             className="font-heading text-[13.5px] font-semibold text-white bg-primary px-[clamp(12px,1.6vw,20px)] py-[9px] rounded-xl shadow-btn-primary whitespace-nowrap hover:bg-primary-dark transition-colors"
           >
             Sign in
-          </Link>
+          </a>
         </div>
 
         {/* Hamburger */}
@@ -130,13 +130,13 @@ export function LandingNav() {
           >
             For organisations
           </button>
-          <Link
+          <a
             href="/signin"
             onClick={() => setOpen(false)}
             className="block text-center py-3 mt-2 font-heading text-sm font-semibold bg-primary text-white rounded-xl hover:bg-primary-dark transition-colors"
           >
             Sign in
-          </Link>
+          </a>
         </div>
       </div>
     </>
