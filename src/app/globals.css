@@ -161,3 +161,9 @@ html {
 body {
   font-family: var(--font-inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
 }
+
+/* iPhones zoom the whole page when a text box under 16px is tapped. Phones only
+   (950px covers one held sideways); a mouse keeps the design's size. */
+@media (max-width: 950px) and (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio']), select, textarea { font-size: 16px; }
+}

@@ -66,7 +66,7 @@ function OverviewPage({ stats, onNavigate }: { stats: OrgAdminStats | null; onNa
 
   const columns: DataTableColumn<AccessRequest>[] = [
     { key: 'patient', header: 'Patient', render: (ar) => <span className="text-[13px] font-semibold text-ink">{ar.patient_name ?? (ar.patient ? `${ar.patient.first_name} ${ar.patient.last_name}` : '–')}</span> },
-    { key: 'by', header: 'Requested By', render: (ar) => <span className="text-xs text-text-soft">{ar.staff_name ?? '–'}</span> },
+    { key: 'by', header: 'Requested By', render: (ar) => <span className="text-xs text-text-soft">{ar.requested_by_name ?? '–'}</span> },
     { key: 'reason', header: 'Reason', className: 'max-w-xs', render: (ar) => <span className="text-xs text-text-soft">{truncate(ar.reason ?? '–', 50)}</span> },
     { key: 'date', header: 'Date', className: 'whitespace-nowrap', render: (ar) => <span className="text-xs text-text-soft">{formatDate(ar.created_at)}</span> },
     { key: 'status', header: 'Status', render: (ar) => <StatusBadge status={ar.status} /> },
@@ -549,7 +549,7 @@ function AccessRequestsPage() {
 
   const columns: DataTableColumn<AccessRequest>[] = [
     { key: 'patient', header: 'Patient', render: (ar) => <span className="text-[13px] font-semibold text-ink">{ar.patient_name ?? (ar.patient ? `${ar.patient.first_name} ${ar.patient.last_name}` : '–')}</span> },
-    { key: 'by', header: 'Requested By', render: (ar) => <span className="text-xs text-text-soft">{ar.staff_name ?? '–'}</span> },
+    { key: 'by', header: 'Requested By', render: (ar) => <span className="text-xs text-text-soft">{ar.requested_by_name ?? '–'}</span> },
     { key: 'reason', header: 'Reason', className: 'max-w-xs', render: (ar) => <span className="text-xs text-text-soft">{truncate(ar.reason ?? '–', 50)}</span> },
     { key: 'date', header: 'Date', className: 'whitespace-nowrap', render: (ar) => <span className="text-xs text-text-soft">{formatDate(ar.created_at)}</span> },
     { key: 'status', header: 'Status', render: (ar) => <StatusBadge status={ar.status} /> },

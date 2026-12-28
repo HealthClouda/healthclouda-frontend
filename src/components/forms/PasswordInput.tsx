@@ -32,7 +32,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
             type="button"
             onClick={() => setVisible((v) => !v)}
             tabIndex={-1}
-            className="absolute right-[13px] flex text-[#b0b8c9] transition-colors hover:text-[#6b7280]"
+            className="absolute right-0 flex h-12 w-11 items-center justify-center text-[#b0b8c9] transition-colors hover:text-[#6b7280]"
             aria-label={visible ? 'Hide password' : 'Show password'}
           >
             {visible ? <EyeOffIcon /> : <EyeIcon />}

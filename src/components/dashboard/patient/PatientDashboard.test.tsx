@@ -285,6 +285,47 @@ describe('FLAG-247 — My Health renders the published EpisodeList shape', () =>
   });
 });
 
+/** Items as `/patients/me/access-requests/` and `/referrals/my-referrals/` send them, 2026-12-28. */
+describe('Access & Referrals shows who asked and who referred', () => {
+  function mockAccess() {
+    dataGetMock.mockImplementation((path: string) => {
+      const page = (item: unknown) => Promise.resolve({ count: 1, next: null, previous: null, results: [item] });
+      if (path.startsWith(ENDPOINTS.PATIENT_ACCESS_REQUESTS)) {
+        return page({ id: 'ar-1', organization_name: 'Other Clinic', reason: 'First visit', status: 'PENDING', created_at: '2026-08-27T21:16:03Z' });
+      }
+      if (path.startsWith(ENDPOINTS.PATIENT_REFERRALS)) {
+        return page({
+          id: 'r-1', letter_number: 'REF-DEM-2026-0001', status: 'ACCEPTED', reason: 'Specialist review', created_at: '2026-08-27T21:16:03Z',
+          patient: { id: 'p1', healthclouda_id: 'HCL-0001', first_name: 'Chidi', last_name: 'Nwosu' },
+          from_organization: { id: 'o1', name: 'Demo Clinic' },
+          to_organization: { id: 'o2', name: 'Other Clinic' },
+          referring_doctor: { id: 'd1', first_name: 'Emeka', last_name: 'Okafor', full_name: 'Emeka Okafor' },
+        });
+      }
+      return Promise.resolve(emptyPage);
+    });
+  }
+
+  it('names the hospital that asked for the records', async () => {
+    mockAccess();
+    render(<PatientDashboard user={user} initialStats={stats} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Access & Referrals' }));
+
+    // data-label is what a phone shows beside each value, where the header row is hidden.
+    expect(await screen.findByText('Other Clinic')).toHaveAttribute('data-label', 'Requested by');
+  });
+
+  it('opens the Referrals tab and names the doctor and the hospital', async () => {
+    mockAccess();
+    render(<PatientDashboard user={user} initialStats={stats} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Access & Referrals' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Referrals' }));
+
+    expect(await screen.findByText('Emeka Okafor')).toHaveAttribute('data-label', 'Referred by');
+    expect(screen.getByText('Other Clinic')).toHaveAttribute('data-label', 'Referred to');
+  });
+});
+
 /**
  * DASH-6 spec — the welcome banner carries the patient's HealthClouda ID, on a
  * primary → primary-dark gradient.

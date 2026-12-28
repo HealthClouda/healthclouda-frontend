@@ -585,15 +585,15 @@ function Footer() {
           </div>
           <div className="flex flex-col gap-3">
             <h4 className="font-heading text-xs font-bold uppercase tracking-[0.08em] text-slate-400 mb-1">Platform</h4>
-            <a href="#network" className="font-body text-[13.5px] text-slate-300 hover:text-white transition-colors">How it works</a>
-            <a href="#features" className="font-body text-[13.5px] text-slate-300 hover:text-white transition-colors">Features</a>
-            <a href="#security" className="font-body text-[13.5px] text-slate-300 hover:text-white transition-colors">Security</a>
+            <a href="#network" className="-my-1.5 py-1.5 font-body text-[13.5px] text-slate-300 hover:text-white transition-colors">How it works</a>
+            <a href="#features" className="-my-1.5 py-1.5 font-body text-[13.5px] text-slate-300 hover:text-white transition-colors">Features</a>
+            <a href="#security" className="-my-1.5 py-1.5 font-body text-[13.5px] text-slate-300 hover:text-white transition-colors">Security</a>
           </div>
           <div className="flex flex-col gap-3">
             <h4 className="font-heading text-xs font-bold uppercase tracking-[0.08em] text-slate-400 mb-1">Company</h4>
-            <a href="#about" className="font-body text-[13.5px] text-slate-300 hover:text-white transition-colors">About us</a>
-            <a href="#contact" className="font-body text-[13.5px] text-slate-300 hover:text-white transition-colors">Contact</a>
-            <a href="/signin" className="font-body text-[13.5px] text-slate-300 hover:text-white transition-colors">Patient sign in</a>
+            <a href="#about" className="-my-1.5 py-1.5 font-body text-[13.5px] text-slate-300 hover:text-white transition-colors">About us</a>
+            <a href="#contact" className="-my-1.5 py-1.5 font-body text-[13.5px] text-slate-300 hover:text-white transition-colors">Contact</a>
+            <a href="/signin" className="-my-1.5 py-1.5 font-body text-[13.5px] text-slate-300 hover:text-white transition-colors">Patient sign in</a>
           </div>
           <div className="flex flex-col gap-3">
             <h4 className="font-heading text-xs font-bold uppercase tracking-[0.08em] text-slate-400 mb-1">Privacy</h4>
