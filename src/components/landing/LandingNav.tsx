@@ -78,7 +78,7 @@ export function LandingNav() {
 
         {/* Hamburger */}
         <button
-          className="lg:hidden p-2 rounded-lg text-gray-600 hover:bg-gray-100"
+          className="lg:hidden -mr-1 p-3 rounded-lg text-gray-600 hover:bg-gray-100"
           onClick={() => setOpen(v => !v)}
           aria-label="Toggle menu"
         >

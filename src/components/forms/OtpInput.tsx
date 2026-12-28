@@ -40,7 +40,7 @@ export function OtpInput({ value, onChange, length = 6, error }: OtpInputProps) 
 
   return (
     <div>
-      <div className="flex justify-center gap-2 sm:gap-3">
+      <div className="flex justify-center gap-1.5 sm:gap-3">
         {digits.map((digit, i) => (
           <input
             key={i}
@@ -52,7 +52,7 @@ export function OtpInput({ value, onChange, length = 6, error }: OtpInputProps) 
             onChange={(e) => handleChange(i, e.target.value)}
             onKeyDown={(e) => handleKeyDown(i, e)}
             onPaste={handlePaste}
-            className={`h-14 w-[52px] rounded-[11px] border-[1.5px] text-center font-heading text-[22px] font-bold text-ink outline-none transition-colors focus:border-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(0,117,255,0.09)] ${
+            className={`h-14 w-full min-w-0 max-w-[52px] rounded-[11px] border-[1.5px] text-center font-heading text-[22px] font-bold text-ink outline-none transition-colors focus:border-primary focus:bg-white focus:shadow-[0_0_0_3px_rgba(0,117,255,0.09)] ${
               error
                 ? 'border-red-400 bg-white'
                 : digit

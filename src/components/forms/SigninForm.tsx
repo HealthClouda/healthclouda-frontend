@@ -176,11 +176,11 @@ function SigninFormInner({ loginType, orgSlug, orgName, orgLogo }: SigninFormPro
           <div className="flex items-center justify-between pt-1">
             {/* Remember me is UI-only for now — session length is set by the
                 httpOnly cookie lifetime; persistent sessions are a later change. */}
-            <label className="flex cursor-pointer items-center gap-[7px] text-sm text-[#374151]">
+            <label className="-my-3 flex cursor-pointer items-center gap-[7px] py-3 text-sm text-[#374151]">
               <input type="checkbox" className="h-4 w-4 accent-primary" />
               <span>Remember me</span>
             </label>
-            <Link href={forgotPath} className="font-heading text-sm font-bold text-primary hover:underline">
+            <Link href={forgotPath} className="-my-3 inline-block py-3 font-heading text-sm font-bold text-primary hover:underline">
               Forgot password?
             </Link>
           </div>

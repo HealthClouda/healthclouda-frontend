@@ -1126,7 +1126,10 @@ export interface AccessRequest {
   id: string;
   patient?: { first_name: string; last_name: string };
   patient_name?: string;
-  staff_name?: string;
+  /** The hospital that asked: patient list only (`/patients/me/access-requests/`). */
+  organization_name?: string | null;
+  /** The staff member who asked: org-admin list only. */
+  requested_by_name?: string;
   reason?: string;
   status: string;
   created_at: string;

@@ -84,7 +84,7 @@ const stats = {
 const pendingRequest = {
   id: 'ar-1',
   patient_name: 'Chidi Nwosu',
-  staff_name: 'Dr Bello (Lagos General)',
+  requested_by_name: 'Dr Bello (Lagos General)',
   reason: 'Referred for cardiology follow-up',
   status: 'PENDING',
   created_at: '2026-08-11T09:15:00Z',
