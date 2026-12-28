@@ -34,6 +34,20 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The public site (healthclouda.com, the only production build) is the front page and its
+  // contact form. Everybody signs in on beta, so every other page is sent there. Remove this
+  // when hospitals move to production. Temporary (307), so browsers do not remember it.
+  async redirects() {
+    if (process.env.VERCEL_ENV !== 'production') return [];
+    return [
+      {
+        // Not the API, Next's own files, or anything with a file extension.
+        source: '/:path((?!api/|_next/|.*\\.).+)',
+        destination: 'https://beta.healthclouda.com/:path*',
+        permanent: false,
+      },
+    ];
+  },
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }];
   },
