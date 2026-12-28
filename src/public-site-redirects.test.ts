@@ -22,6 +22,8 @@ describe('healthclouda.com is the front page only; everybody signs in on beta', 
     ['/some-hospital', 'https://beta.healthclouda.com/some-hospital'],
     ['/some-hospital/signin', 'https://beta.healthclouda.com/some-hospital/signin'],
     ['/api-hospital', 'https://beta.healthclouda.com/api-hospital'],
+    ['/api/auth/login', 'https://beta.healthclouda.com/api/auth/login'],
+    ['/api/contact/some-hospital', 'https://beta.healthclouda.com/api/contact/some-hospital'],
     ['/set-password?token=abc123', 'https://beta.healthclouda.com/set-password?token=abc123'],
   ])('forwards %s', async (path, expected) => {
     expect(await destination('production', path)).toBe(expected);

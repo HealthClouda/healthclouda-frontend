@@ -41,8 +41,8 @@ const nextConfig: NextConfig = {
     if (process.env.VERCEL_ENV !== 'production') return [];
     return [
       {
-        // Not the API, Next's own files, or anything with a file extension.
-        source: '/:path((?!api/|_next/|.*\\.).+)',
+        // Not the contact form, Next's own files, or anything with a file extension.
+        source: '/:path((?!api/contact$|_next/|.*\\.).+)',
         destination: 'https://beta.healthclouda.com/:path*',
         permanent: false,
       },
