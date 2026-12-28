@@ -83,7 +83,7 @@ export function AuthCard({
         </div>
         <Link
           href={backHref}
-          className="shrink-0 whitespace-nowrap rounded-lg border border-primary px-3 sm:px-4 py-1.5 font-heading text-sm font-bold text-primary transition-colors hover:bg-primary hover:text-white"
+          className="shrink-0 whitespace-nowrap rounded-lg border border-primary px-3 sm:px-4 py-1.5 max-md:py-[11px] font-heading text-sm font-bold text-primary transition-colors hover:bg-primary hover:text-white"
         >
           ← {backLabel}
         </Link>

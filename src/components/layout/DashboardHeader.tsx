@@ -67,7 +67,7 @@ export function DashboardHeader({
       {/* Left: mobile menu + portal title + org context badge */}
       <button
         onClick={onMenuClick}
-        className="md:hidden text-text-soft hover:text-ink p-1 flex-shrink-0"
+        className="md:hidden -ml-3 flex h-11 w-11 items-center justify-center text-text-soft hover:text-ink flex-shrink-0"
         aria-label="Open menu"
       >
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -109,7 +109,7 @@ export function DashboardHeader({
           <button
             ref={bellRef}
             onClick={() => setNotifOpen((v) => !v)}
-            className="relative w-9 h-9 flex items-center justify-center text-text-soft hover:bg-page rounded-lg transition-colors"
+            className="relative w-9 h-9 max-md:h-11 max-md:w-11 flex items-center justify-center text-text-soft hover:bg-page rounded-lg transition-colors"
             aria-label={`${notificationCount} unread notifications`}
           >
             <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
