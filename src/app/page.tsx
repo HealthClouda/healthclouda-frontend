@@ -132,7 +132,7 @@ function HeroSection() {
           Patient accounts are created at any registered HealthClouda facility, not online.
         </p>
         <div className="flex flex-wrap justify-center gap-7 mt-1">
-          {['HIPAA & NDPR compliant', 'Secure cloud infrastructure', 'You control access'].map(t => (
+          {['Built to protect patient privacy', 'Secure cloud infrastructure', 'You control access'].map(t => (
             <div key={t} className="flex items-center gap-[7px] font-body text-[13px] text-gray-500 font-bold">
               <Check /> {t}
             </div>
@@ -451,7 +451,7 @@ function SecuritySection() {
           Patient data, protected at every hop
         </h2>
         <p className="font-body text-base text-gray-700 leading-[1.7]">
-          Records that move between facilities demand a higher bar. HealthClouda is built to HIPAA and NDPR standards, with the patient in control of who sees their data.
+          Records that move between facilities demand a higher bar. HealthClouda is built to protect patient privacy, with the patient in control of who sees their data.
         </p>
         <div className="flex flex-col gap-3.5 mt-1.5">
           {SECURITY_ITEMS.map(i => (
@@ -596,9 +596,8 @@ function Footer() {
             <a href="/signin" className="font-body text-[13.5px] text-slate-300 hover:text-white transition-colors">Patient sign in</a>
           </div>
           <div className="flex flex-col gap-3">
-            <h4 className="font-heading text-xs font-bold uppercase tracking-[0.08em] text-slate-400 mb-1">Compliance</h4>
-            <span className="font-body text-[13.5px] text-slate-300">HIPAA compliant</span>
-            <span className="font-body text-[13.5px] text-slate-300">NDPR compliant</span>
+            <h4 className="font-heading text-xs font-bold uppercase tracking-[0.08em] text-slate-400 mb-1">Privacy</h4>
+            <span className="font-body text-[13.5px] text-slate-300">Built to protect patient privacy</span>
             <span className="font-body text-[13.5px] text-slate-300">256-bit SSL</span>
           </div>
         </div>
