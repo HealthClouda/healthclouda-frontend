@@ -14,7 +14,7 @@ import { formatDate, formatTime, timeAgo, truncate } from '@/lib/utils';
 import { ENDPOINTS } from '@/lib/config';
 import type { User } from '@/types/auth';
 import type {
-  PatientDashboardData, PatientMeProfile, EpisodeListItem, PatientAppointment, AccessRequest, Referral, Notification, Paginated,
+  PatientDashboardData, PatientMeProfile, EpisodeListItem, PatientAppointment, AccessRequest, OrgReferral, Notification, Paginated,
 } from '@/types/dashboard';
 
 // ─── Icons ────────────────────────────────────────────────────────
@@ -32,14 +32,23 @@ const NAV: NavItem[] = [
   { id: 'access',       label: 'Access & Referrals', icon: <KeyIcon /> },
 ];
 
+// Patients are mostly on phones: below 768px each row is a card, and every value carries
+// its column name (`label`), because the header row is hidden there.
 function TableWrap({ children }: { children: React.ReactNode }) {
-  return <div className="overflow-x-auto rounded-xl border border-gray-100 bg-white"><table className="w-full text-sm">{children}</table></div>;
+  return <div className="overflow-x-auto rounded-xl border border-gray-100 bg-white"><table className="w-full text-sm max-md:block max-md:[&_thead]:hidden max-md:[&_tbody]:block max-md:[&_tr]:block max-md:[&_tr]:py-2">{children}</table></div>;
 }
 function Th({ children }: { children: React.ReactNode }) {
   return <th className="px-4 py-3 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider whitespace-nowrap">{children}</th>;
 }
-function Td({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-  return <td className={`px-4 py-3.5 text-gray-700 ${className}`}>{children}</td>;
+function Td({ children, label, className = '' }: { children: React.ReactNode; label: string; className?: string }) {
+  return (
+    <td
+      data-label={label}
+      className={`px-4 py-3.5 text-gray-700 ${className} max-md:flex max-md:max-w-none max-md:items-start max-md:justify-between max-md:gap-4 max-md:py-1.5 max-md:text-right max-md:text-sm max-md:before:content-[attr(data-label)] max-md:before:shrink-0 max-md:before:font-normal max-md:before:text-text-soft`}
+    >
+      {children}
+    </td>
+  );
 }
 
 // ─── HealthClouda ID chip ─────────────────────────────────────────
@@ -128,7 +137,10 @@ function OverviewPage({ stats, user, hclId, profileLoading, onNavigate }: {
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
         <StatCard loading={apptLoading} label="Upcoming Appts"  value={apptData?.count}                  icon={<CalIcon />}  color="blue"   onClick={() => onNavigate('appointments')} />
         <StatCard loading={!stats} label="Active Episodes"      value={stats?.active_episodes}           icon={<DocIcon />}  color="green"  onClick={() => onNavigate('health')} />
-        <StatCard loading={!stats} label="Notifications"        value={stats?.unread_notifications ?? 0} icon={<BellIcon />} color="purple" />
+        {/* Full row below lg: the label did not fit half a phone, and it left a hole beside it. */}
+        <div className="max-lg:col-span-2">
+          <StatCard loading={!stats} label="Notifications" value={stats?.unread_notifications ?? 0} icon={<BellIcon />} color="purple" />
+        </div>
       </div>
 
       <div className="grid lg:grid-cols-2 gap-6">
@@ -136,7 +148,7 @@ function OverviewPage({ stats, user, hclId, profileLoading, onNavigate }: {
         <div>
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-semibold text-gray-900">Upcoming Appointments</h2>
-            <button onClick={() => onNavigate('appointments')} className="text-xs font-medium text-primary hover:text-primary-dark">View all →</button>
+            <button onClick={() => onNavigate('appointments')} className="text-xs font-medium text-primary hover:text-primary-dark max-md:-my-3.5 max-md:py-3.5">View all →</button>
           </div>
           {apptLoading ? <ShimmerRows count={3} /> : apptError ? (
             <ErrorState message={apptError} onRetry={apptRefetch} />
@@ -221,11 +233,11 @@ function HealthPage() {
             <tbody className="divide-y divide-gray-50">
               {episodes.map(ep => (
                 <tr key={ep.id} className="hover:bg-gray-50/60 transition-colors">
-                  <Td><span className="font-mono text-xs text-gray-500">#{ep.id.slice(0, 8)}</span></Td>
-                  <Td className="font-medium text-gray-900 max-w-xs">{truncate(ep.chief_complaint_summary || '–', 50)}</Td>
-                  <Td><StatusBadge status={ep.status} /></Td>
-                  <Td className="text-xs text-gray-400 whitespace-nowrap">{formatDate(ep.episode_start)}</Td>
-                  <Td className="text-xs text-gray-400 whitespace-nowrap">{ep.episode_end ? formatDate(ep.episode_end) : '–'}</Td>
+                  <Td label="Episode"><span className="font-mono text-xs text-gray-500">#{ep.id.slice(0, 8)}</span></Td>
+                  <Td label="Complaint" className="font-medium text-gray-900 max-w-xs">{truncate(ep.chief_complaint_summary || '–', 50)}</Td>
+                  <Td label="Status"><StatusBadge status={ep.status} /></Td>
+                  <Td label="Date" className="text-xs text-gray-400 whitespace-nowrap">{formatDate(ep.episode_start)}</Td>
+                  <Td label="Closed" className="text-xs text-gray-400 whitespace-nowrap">{ep.episode_end ? formatDate(ep.episode_end) : '–'}</Td>
                 </tr>
               ))}
             </tbody>
@@ -261,7 +273,7 @@ function AppointmentsPage() {
             <button
               key={f}
               onClick={() => { setFilter(f); setPage(1); }}
-              className={`px-3 py-1.5 capitalize transition-colors ${filter === f ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-50'}`}
+              className={`px-3 max-sm:px-2 py-1.5 max-md:py-3.5 capitalize transition-colors ${filter === f ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-50'}`}
             >
               {f === '' ? 'All' : f}
             </button>
@@ -279,7 +291,7 @@ function AppointmentsPage() {
             return (
               <div key={a.id} className={`flex items-center gap-4 bg-white border rounded-xl px-5 py-4 transition-all hover:shadow-sm
                 ${isPast ? 'border-gray-100 opacity-70' : 'border-primary/15 hover:border-primary/30'}`}>
-                <div className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${isPast ? 'bg-gray-50' : 'bg-chip'}`}>
+                <div className={`max-sm:hidden w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${isPast ? 'bg-gray-50' : 'bg-chip'}`}>
                   <span className={`[&>svg]:w-5 [&>svg]:h-5 ${isPast ? 'text-gray-400' : 'text-primary'}`}><CalIcon /></span>
                 </div>
                 <div className="flex-1 min-w-0">
@@ -310,7 +322,7 @@ function AccessPage() {
   const { data: arData, loading: arLoading, error: arError, refetch: arRefetch } =
     useApi<Paginated<AccessRequest>>(ENDPOINTS.PATIENT_ACCESS_REQUESTS);
   const { data: refData, loading: refLoading, error: refError, refetch: refRefetch } =
-    useApi<Paginated<Referral> | Referral[]>(ENDPOINTS.PATIENT_REFERRALS);
+    useApi<Paginated<OrgReferral> | OrgReferral[]>(ENDPOINTS.PATIENT_REFERRALS);
 
   const accessList = arData?.results ?? [];
   const refList = Array.isArray(refData) ? refData : refData?.results ?? [];
@@ -322,7 +334,7 @@ function AccessPage() {
         <div className="flex rounded-xl border border-gray-200 overflow-hidden text-xs font-medium">
           {(['access', 'referrals'] as const).map(t => (
             <button key={t} onClick={() => setTab(t)}
-              className={`px-3 py-1.5 capitalize transition-colors ${tab === t ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-50'}`}>
+              className={`px-3 py-1.5 max-md:py-3.5 capitalize transition-colors ${tab === t ? 'bg-primary text-white' : 'text-gray-600 hover:bg-gray-50'}`}>
               {t === 'access' ? 'Data Access' : 'Referrals'}
             </button>
           ))}
@@ -342,10 +354,10 @@ function AccessPage() {
             <tbody className="divide-y divide-gray-50">
               {accessList.map(ar => (
                 <tr key={ar.id} className="hover:bg-gray-50/60 transition-colors">
-                  <Td className="font-medium text-gray-900">{ar.staff_name ?? '–'}</Td>
-                  <Td className="text-xs text-gray-500 max-w-xs">{truncate(ar.reason ?? '–', 55)}</Td>
-                  <Td className="text-xs text-gray-400 whitespace-nowrap">{formatDate(ar.created_at)}</Td>
-                  <Td><StatusBadge status={ar.status} /></Td>
+                  <Td label="Requested by" className="font-medium text-gray-900">{ar.organization_name ?? '–'}</Td>
+                  <Td label="Reason" className="text-xs text-gray-500 max-w-xs">{truncate(ar.reason ?? '–', 55)}</Td>
+                  <Td label="Date" className="text-xs text-gray-400 whitespace-nowrap">{formatDate(ar.created_at)}</Td>
+                  <Td label="Status"><StatusBadge status={ar.status} /></Td>
                 </tr>
               ))}
             </tbody>
@@ -366,11 +378,11 @@ function AccessPage() {
             <tbody className="divide-y divide-gray-50">
               {refList.map(r => (
                 <tr key={r.id} className="hover:bg-gray-50/60 transition-colors">
-                  <Td className="font-medium text-gray-900">{r.referring_doctor ?? '–'}</Td>
-                  <Td className="text-xs">{r.referred_to ?? '–'}</Td>
-                  <Td className="text-xs text-gray-500 max-w-xs">{truncate(r.reason ?? '–', 45)}</Td>
-                  <Td className="text-xs text-gray-400 whitespace-nowrap">{formatDate(r.created_at)}</Td>
-                  <Td><StatusBadge status={r.status} /></Td>
+                  <Td label="Referred by" className="font-medium text-gray-900">{r.referring_doctor?.full_name ?? '–'}</Td>
+                  <Td label="Referred to" className="text-xs">{r.to_organization?.name ?? '–'}</Td>
+                  <Td label="Reason" className="text-xs text-gray-500 max-w-xs">{truncate(r.reason ?? '–', 45)}</Td>
+                  <Td label="Date" className="text-xs text-gray-400 whitespace-nowrap">{formatDate(r.created_at)}</Td>
+                  <Td label="Status"><StatusBadge status={r.status} /></Td>
                 </tr>
               ))}
             </tbody>
