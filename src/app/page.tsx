@@ -1,6 +1,6 @@
+/* eslint-disable @next/next/no-html-link-for-pages -- on healthclouda.com, /signin is forwarded to beta (next.config.ts); next/link breaks the Back button there */
 import type { Metadata } from 'next';
 import Image from 'next/image';
-import Link from 'next/link';
 import { LandingNav } from '@/components/landing/LandingNav';
 import { ContactForm } from '@/components/landing/ContactForm';
 
@@ -115,12 +115,12 @@ function HeroSection() {
           HealthClouda links hospitals and clinics across Africa so your records and referrals move with you, securely and instantly. No repeated tests. No paper files. No starting over.
         </p>
         <div className="flex flex-wrap justify-center gap-3.5 mt-1.5">
-          <Link
+          <a
             href="/signin"
             className="font-heading inline-flex items-center gap-2 px-[30px] py-3.5 bg-primary text-white rounded-xl text-[15.5px] font-semibold shadow-[0_4px_16px_rgba(0,117,255,0.3)] hover:bg-primary-dark hover:-translate-y-0.5 hover:shadow-[0_6px_20px_rgba(0,117,255,0.35)] transition-all"
           >
             Patient sign in
-          </Link>
+          </a>
           <a
             href="#network"
             className="font-heading inline-flex items-center gap-2 px-[26px] py-3.5 bg-white text-ink border-[1.5px] border-hairline rounded-xl text-[15.5px] font-semibold hover:border-primary hover:text-primary transition-colors"
@@ -132,7 +132,7 @@ function HeroSection() {
           Patient accounts are created at any registered HealthClouda facility, not online.
         </p>
         <div className="flex flex-wrap justify-center gap-7 mt-1">
-          {['HIPAA & NDPR compliant', 'Secure cloud infrastructure', 'You control access'].map(t => (
+          {['Built to protect patient privacy', 'Secure cloud infrastructure', 'You control access'].map(t => (
             <div key={t} className="flex items-center gap-[7px] font-body text-[13px] text-gray-500 font-bold">
               <Check /> {t}
             </div>
@@ -451,7 +451,7 @@ function SecuritySection() {
           Patient data, protected at every hop
         </h2>
         <p className="font-body text-base text-gray-700 leading-[1.7]">
-          Records that move between facilities demand a higher bar. HealthClouda is built to HIPAA and NDPR standards, with the patient in control of who sees their data.
+          Records that move between facilities demand a higher bar. HealthClouda is built to protect patient privacy, with the patient in control of who sees their data.
         </p>
         <div className="flex flex-col gap-3.5 mt-1.5">
           {SECURITY_ITEMS.map(i => (
@@ -555,12 +555,12 @@ function CtaBanner() {
           >
             Get started today
           </a>
-          <Link
+          <a
             href="/signin"
             className="font-heading px-[26px] py-3.5 bg-transparent text-white border-[1.5px] border-white/45 rounded-xl text-[15.5px] font-semibold hover:bg-white/[0.12] transition-colors"
           >
             Patient sign in
-          </Link>
+          </a>
         </div>
       </div>
     </section>
@@ -593,12 +593,11 @@ function Footer() {
             <h4 className="font-heading text-xs font-bold uppercase tracking-[0.08em] text-slate-400 mb-1">Company</h4>
             <a href="#about" className="font-body text-[13.5px] text-slate-300 hover:text-white transition-colors">About us</a>
             <a href="#contact" className="font-body text-[13.5px] text-slate-300 hover:text-white transition-colors">Contact</a>
-            <Link href="/signin" className="font-body text-[13.5px] text-slate-300 hover:text-white transition-colors">Patient sign in</Link>
+            <a href="/signin" className="font-body text-[13.5px] text-slate-300 hover:text-white transition-colors">Patient sign in</a>
           </div>
           <div className="flex flex-col gap-3">
-            <h4 className="font-heading text-xs font-bold uppercase tracking-[0.08em] text-slate-400 mb-1">Compliance</h4>
-            <span className="font-body text-[13.5px] text-slate-300">HIPAA compliant</span>
-            <span className="font-body text-[13.5px] text-slate-300">NDPR compliant</span>
+            <h4 className="font-heading text-xs font-bold uppercase tracking-[0.08em] text-slate-400 mb-1">Privacy</h4>
+            <span className="font-body text-[13.5px] text-slate-300">Built to protect patient privacy</span>
             <span className="font-body text-[13.5px] text-slate-300">256-bit SSL</span>
           </div>
         </div>
