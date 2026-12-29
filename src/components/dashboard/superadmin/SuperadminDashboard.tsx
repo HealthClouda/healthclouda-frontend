@@ -106,7 +106,7 @@ const ORG_REQUIRED = {
   address: 'Enter the address.', city: 'Enter the city.', state: 'Enter the state.', country_name: 'Enter the country.',
 };
 const PERSON_REQUIRED = { first_name: 'Enter a first name.', last_name: 'Enter a last name.', email: 'Enter an email address.' };
-const STAFF_REQUIRED = { organization: 'Choose an organisation.', role: 'Choose a role.', ...PERSON_REQUIRED };
+const STAFF_REQUIRED = { organization: 'Choose an organisation.', ...PERSON_REQUIRED };
 
 // A headed group of fields in a panel (w5-b6 group 4b). Required is the normal case,
 // so only optional fields are marked, "(optional)", never an asterisk.
@@ -910,7 +910,7 @@ function OrgsPage({ onInviteAdmin }: { onInviteAdmin: (org: { id: string; name: 
 
 // ─── Users page ───────────────────────────────────────────────────
 
-const EMPTY_USER_FORM: UserCreateInput = { email: '', first_name: '', last_name: '', role: '', phone: '', organization: '' };
+const EMPTY_USER_FORM: UserCreateInput = { email: '', first_name: '', last_name: '', role: 'ORGANIZATION_ADMIN', phone: '', organization: '' };
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -1047,7 +1047,7 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
     if (!inviteOrg) return;
     setPresetOrg(inviteOrg);
     setTried(false);
-    setForm({ ...EMPTY_USER_FORM, organization: inviteOrg.id, role: 'ORGANIZATION_ADMIN' });
+    setForm({ ...EMPTY_USER_FORM, organization: inviteOrg.id });
     setInvitePanel(true);
     onInviteOpened?.();
   }, [inviteOrg, onInviteOpened]);
@@ -1285,17 +1285,18 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
           </p>
         </div>
         {/* Who for, first: a super admin reaches every hospital, so it is never one
-            slip away in the same list as Doctor (group 4b). */}
+            slip away in the same list (group 4b). We add an organisation's admins, and
+            nobody else there (owner, 29 Dec). */}
         <FormSection title="Invite for">
           {/* The fieldset + legend already name this group for screen readers. */}
           <div className="flex flex-col gap-2 mb-4">
-            {([['staff', 'Staff at an organisation'], ['platform', 'Platform super admin']] as const).map(([who, label]) => (
+            {([['org', 'Organisation admin'], ['platform', 'Platform super admin']] as const).map(([who, label]) => (
               <label key={who} className="flex items-center gap-2 text-[13px] text-ink cursor-pointer">
                 <input
                   type="radio"
                   name="invite-for"
                   checked={(form.role === 'SUPERADMIN') === (who === 'platform')}
-                  onChange={() => setForm({ ...form, role: who === 'platform' ? 'SUPERADMIN' : '', organization: '' })}
+                  onChange={() => setForm({ ...form, role: who === 'platform' ? 'SUPERADMIN' : 'ORGANIZATION_ADMIN', organization: '' })}
                 />
                 {label}
               </label>
@@ -1313,15 +1314,7 @@ function UsersPage({ currentUserId, inviteOrg = null, onInviteOpened }: {
                 {orgOptions?.results.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
               </select>
             </Field>
-            <Field label="Role" id="invite-role" error={errors.role}>
-              <select {...control('invite-role', errors.role)} className={inputClass} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                <option value="">Select role…</option>
-                <option value="ORGANIZATION_ADMIN">Org Admin</option>
-                <option value="DOCTOR">Doctor</option>
-                <option value="NURSE">Nurse</option>
-                <option value="RECEPTIONIST">Receptionist</option>
-              </select>
-            </Field>
+            <p className="text-xs text-text-soft mb-4">They add their own doctors, nurses and receptionists.</p>
           </>
         )}
         {form.role === 'SUPERADMIN' && (
