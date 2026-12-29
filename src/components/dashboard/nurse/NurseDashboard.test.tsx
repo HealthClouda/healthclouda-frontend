@@ -281,7 +281,7 @@ describe('NURSE-1 — vitals page uses the per-patient endpoint', () => {
     // 108/93 comes from blood_pressure_systolic/_diastolic — the old
     // `blood_pressure` string field never existed.
     expect(await screen.findByText(/108\s*\/\s*93/)).toBeInTheDocument();
-    expect(screen.getByText(/73/)).toBeInTheDocument(); // pulse_rate, not heart_rate
+    expect(screen.getByText(/^73 bpm$/)).toBeInTheDocument(); // pulse_rate, not heart_rate; exact, or "173d ago" matches too
     expect(screen.getByText(/37\.4/)).toBeInTheDocument();
     expect(screen.getByText(/Emeka Okafor/)).toBeInTheDocument(); // recorded_by_info
   });

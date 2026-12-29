@@ -34,4 +34,4 @@ Nothing assigned this week.
 |---|---|---|---|
 | w6-k1 | Catch up on what changed (#242 to #260); ask @Bastoh about signing in to dev | 1 | todo |
 | w6-k2 | Staff screen: search, and filter by role and status. Match the superadmin Users screen | 2.5 | todo |
-| w6-k4 | Staff screen: show who has not accepted their invite, and resend it. Reuse what the superadmin Users screen does | 1.5 | todo |
+| w6-k4 | Staff screen: show who has not accepted their invite, and resend it. Use the same users list as the superadmin Users screen | 1.5 | todo |
