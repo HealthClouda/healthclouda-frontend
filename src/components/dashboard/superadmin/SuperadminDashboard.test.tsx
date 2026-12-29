@@ -1222,14 +1222,13 @@ describe('Superadmin — Users page', () => {
     fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Tunde' } });
     fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Bakare' } });
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'tunde@demo-clinic.test' } });
-    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'DOCTOR' } });
     await waitFor(() => expect(screen.getByLabelText('Organisation')).toHaveTextContent('Demo Clinic'));
     fireEvent.change(screen.getByLabelText('Organisation'), { target: { value: 'org-1' } });
 
     fireEvent.click(screen.getByRole('button', { name: /send invitation/i }));
 
     await waitFor(() => {
-      expect(dataActionMock).toHaveBeenCalledWith('/auth/users/', 'POST', expect.objectContaining({ email: 'tunde@demo-clinic.test', role: 'DOCTOR' }));
+      expect(dataActionMock).toHaveBeenCalledWith('/auth/users/', 'POST', expect.objectContaining({ email: 'tunde@demo-clinic.test', role: 'ORGANIZATION_ADMIN' }));
     });
     const [, , body] = dataActionMock.mock.calls.find((c) => c[0] === '/auth/users/')!;
     expect(body).not.toHaveProperty('password');
@@ -1888,7 +1887,7 @@ describe('w5-b6 group 4b — Add Organisation', () => {
     const org = within(invite).getByLabelText('Organisation') as HTMLSelectElement;
     expect(org).toHaveValue('org-new');
     expect(org.selectedOptions[0]?.textContent).toBe('Zenith Hospital');
-    expect(within(invite).getByLabelText('Role')).toHaveValue('ORGANIZATION_ADMIN');
+    expect(within(invite).getByRole('radio', { name: 'Organisation admin' })).toBeChecked();
   });
 });
 
@@ -1899,14 +1898,13 @@ describe('w5-b6 group 4b — Invite User asks "who for" first', () => {
     return screen.findByRole('dialog', { name: 'Invite User' });
   }
 
-  it('starts on staff: organisation then role, and Super Admin is not a role choice', async () => {
+  // Owner, 29 Dec: we add an organisation's admins, and they add their own staff.
+  it('starts on an organisation admin, and offers no doctor, nurse or receptionist', async () => {
     const panel = await openInvite();
-    expect(within(panel).getByRole('radio', { name: 'Staff at an organisation' })).toBeChecked();
-    const role = within(panel).getByLabelText('Role') as HTMLSelectElement;
-    expect([...role.options].map(o => o.value)).not.toContain('SUPERADMIN');
-    const org = within(panel).getByLabelText('Organisation');
-    // Organisation comes before Role in the form.
-    expect(org.compareDocumentPosition(role) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(panel).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['Organisation admin', 'Platform super admin']);
+    expect(within(panel).getByRole('radio', { name: 'Organisation admin' })).toBeChecked();
+    expect(within(panel).queryByLabelText('Role')).toBeNull();
+    expect(panel).toHaveTextContent('They add their own doctors, nurses and receptionists.');
   });
 
   it('a platform super admin needs a deliberate choice, shows the warning, and is sent without an organisation', async () => {
@@ -1931,7 +1929,7 @@ describe('w5-b6 group 4b — Invite User asks "who for" first', () => {
     fireEvent.click(within(panel).getByRole('button', { name: /send invitation/i }));
     expect(within(panel).getByLabelText('Organisation')).toHaveAccessibleDescription('Choose an organisation.');
     expect(within(panel).getByLabelText('Organisation')).toHaveFocus();
-    for (const name of ['Role', 'First name', 'Last name', 'Email']) expect(within(panel).getByLabelText(name)).toBeInvalid();
+    for (const name of ['First name', 'Last name', 'Email']) expect(within(panel).getByLabelText(name)).toBeInvalid();
     expect(within(panel).getByLabelText('Phone (optional)')).not.toBeInvalid();
     expect(dataActionMock).not.toHaveBeenCalled();
 
@@ -1940,12 +1938,18 @@ describe('w5-b6 group 4b — Invite User asks "who for" first', () => {
     expect(within(panel).getByLabelText('First name')).toHaveFocus();
   });
 
-  it('switching back to staff clears the super admin role', async () => {
+  it('switching back to an organisation admin clears the super admin role', async () => {
     const panel = await openInvite();
     fireEvent.click(within(panel).getByRole('radio', { name: 'Platform super admin' }));
-    fireEvent.click(within(panel).getByRole('radio', { name: 'Staff at an organisation' }));
-    expect(within(panel).getByLabelText('Role')).toHaveValue('');
+    fireEvent.click(within(panel).getByRole('radio', { name: 'Organisation admin' }));
     expect(within(panel).queryByText(/Full platform access/)).toBeNull();
+    for (const [label, value] of [['First name', 'Ada'], ['Last name', 'Obi'], ['Email', 'ada@demo-clinic.test']]) {
+      fireEvent.change(within(panel).getByLabelText(label), { target: { value } });
+    }
+    await waitFor(() => expect(within(panel).getByLabelText('Organisation')).toHaveTextContent('Demo Clinic'));
+    fireEvent.change(within(panel).getByLabelText('Organisation'), { target: { value: 'org-1' } });
+    fireEvent.click(within(panel).getByRole('button', { name: /send invitation/i }));
+    await waitFor(() => expect(dataActionMock).toHaveBeenCalledWith('/auth/users/', 'POST', expect.objectContaining({ role: 'ORGANIZATION_ADMIN', organization: 'org-1' })));
   });
 });
 
