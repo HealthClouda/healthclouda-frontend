@@ -23,6 +23,7 @@ The start of the org admin's staff screen.
 | w6-b2 | Org admin role, backend part 2 | 1.5 | todo |
 | w6-b6 | Questions for the medical team | 0.5 | todo |
 | w6-b7 | Review of this week's frontend pull requests | 1 | todo |
+| w6-b8 | Small backend fixes | 0.5 | todo |
 
 ## @Ericmoore207 (`eric`) · backend
 
