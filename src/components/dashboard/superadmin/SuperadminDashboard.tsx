@@ -560,7 +560,7 @@ function OrgDetailView({
           error={staff.error}
           onRetry={staff.refetch}
           emptyTitle="No staff yet"
-          emptyDescription="Invite staff into this organisation from Users."
+          emptyDescription="Its admin adds the staff. Invite an admin from Users."
           page={staff.page}
           totalPages={staff.totalPages}
           onPageChange={staff.setPage}
