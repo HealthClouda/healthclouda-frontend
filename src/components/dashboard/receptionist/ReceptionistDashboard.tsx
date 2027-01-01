@@ -1583,7 +1583,7 @@ function ReferralsPage() {
             {list.map(r => (
               <tr key={r.id} className="hover:bg-gray-50/60 transition-colors">
                 <Td><span className="font-medium text-gray-900">{r.patient_name ?? (r.patient ? `${r.patient.first_name} ${r.patient.last_name}` : '–')}</span></Td>
-                <Td className="text-xs">{r.referring_doctor ?? '–'}</Td>
+                <Td className="text-xs">{r.from_organization?.name ?? '–'}</Td>
                 <Td className="text-xs text-gray-500 max-w-xs">{truncate(r.reason ?? '–', 50)}</Td>
                 <Td className="text-xs text-gray-400 whitespace-nowrap">{formatDate(r.created_at)}</Td>
                 <Td><StatusBadge status={r.status} /></Td>
