@@ -603,8 +603,12 @@ export interface Referral {
   id: string;
   patient?: { first_name: string; last_name: string };
   patient_name?: string;
-  referring_doctor?: string;
-  referred_to?: string;
+  referring_doctor?: { first_name: string; last_name: string } | null;
+  /** Set when the referral stays inside the hospital. */
+  referred_to_doctor?: { first_name: string; last_name: string } | null;
+  /** The doctor's lists send the hospital's name; reception's list sends a record. */
+  to_organization_name?: string;
+  from_organization?: { name: string } | null;
   reason?: string;
   status: string;
   created_at: string;

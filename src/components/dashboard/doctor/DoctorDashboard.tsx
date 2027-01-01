@@ -268,7 +268,10 @@ function referralColumns(tab: 'outgoing' | 'incoming'): DataTableColumn<Referral
     {
       key: 'party',
       header: tab === 'outgoing' ? 'Referred To' : 'Referred By',
-      render: r => (tab === 'outgoing' ? r.referred_to : r.referring_doctor) ?? '–',
+      render: r => {
+        if (tab === 'incoming') return personName(r.referring_doctor);
+        return r.referred_to_doctor ? personName(r.referred_to_doctor) : r.to_organization_name ?? '–';
+      },
     },
     { key: 'reason', header: 'Reason', className: 'max-w-xs', render: r => <span className="text-text-soft">{truncate(r.reason ?? '–', 45)}</span> },
     { key: 'date', header: 'Date', className: 'whitespace-nowrap', render: r => <span className="text-text-soft">{formatDate(r.created_at)}</span> },
