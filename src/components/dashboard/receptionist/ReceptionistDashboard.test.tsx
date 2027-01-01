@@ -1384,3 +1384,29 @@ describe('FLAG-373 — reception flags two records as the same person', () => {
     expect(await screen.findByText(/already queued for a merge/)).toBeInTheDocument();
   });
 });
+
+describe('the Referrals page', () => {
+  it('opens with a referral on it, and says which hospital sent it', async () => {
+    // Shape of `ReferralListSerializer`: the doctor and the hospitals are records, not names.
+    const referral = {
+      id: 'r-1',
+      patient: { id: 'p-1', healthclouda_id: 'HCL-AAA111', first_name: 'Chidi', last_name: 'Eze' },
+      from_organization: { id: 'o-2', name: 'Lagoon Clinic' },
+      to_organization: { id: 'o-1', name: 'Acme Hospital' },
+      referring_doctor: { id: 'd-9', first_name: 'Emeka', last_name: 'Obi', full_name: 'Emeka Obi' },
+      reason: 'Cardiology review',
+      status: 'PENDING',
+      created_at: '2026-12-29T10:00:00Z',
+    };
+    dataGetMock.mockImplementation((path: string) => Promise.resolve(
+      path.startsWith(ENDPOINTS.REC_REFERRALS)
+        ? { count: 1, next: null, previous: null, results: [referral] }
+        : { count: 0, next: null, previous: null, results: [] },
+    ));
+    render(<ReceptionistDashboard user={user} initialStats={null} slug="acme" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Referrals' }));
+
+    expect(await screen.findByText('Lagoon Clinic')).toBeInTheDocument();
+    expect(screen.getByText('Chidi Eze')).toBeInTheDocument();
+  });
+});

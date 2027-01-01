@@ -1408,3 +1408,46 @@ describe('Episode discharge summaries (FLAG-045)', () => {
     });
   });
 });
+
+describe('the Referrals page', () => {
+  // Shape of `DoctorReferralListSerializer`: people are records, hospitals are names.
+  const referral = {
+    id: 'r-1',
+    patient: { id: 'p-1', healthclouda_id: 'HCL-AAA111', first_name: 'Chidi', last_name: 'Eze' },
+    referring_doctor: { id: 'd-9', first_name: 'Ngozi', last_name: 'Obi', full_name: 'Ngozi Obi' },
+    referred_to_doctor: null,
+    from_organization_name: 'Lagoon Clinic',
+    to_organization_name: 'LUTH',
+    is_internal: false,
+    reason: 'Cardiology review',
+    status: 'PENDING',
+    created_at: '2026-12-29T10:00:00Z',
+  };
+  const colleague = { id: 'd-7', first_name: 'Bola', last_name: 'Ade', full_name: 'Bola Ade' };
+
+  function openReferrals(row: object) {
+    dataGetMock.mockImplementation((path: string) => Promise.resolve(
+      path.startsWith(ENDPOINTS.DOC_REFERRALS)
+        ? { count: 1, next: null, previous: null, results: [row] }
+        : { count: 0, next: null, previous: null, results: [] },
+    ));
+    render(<DoctorDashboard user={user} initialStats={null} slug="demo-clinic" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Referrals' }));
+  }
+
+  it('names the hospital an outgoing referral went to', async () => {
+    openReferrals(referral);
+    expect(await screen.findByText('LUTH')).toBeInTheDocument();
+  });
+
+  it('names the colleague when it stayed inside the hospital', async () => {
+    openReferrals({ ...referral, is_internal: true, referred_to_doctor: colleague });
+    expect(await screen.findByText('Bola Ade')).toBeInTheDocument();
+  });
+
+  it('opens the incoming tab, and names the doctor who sent it', async () => {
+    openReferrals(referral);
+    fireEvent.click(await screen.findByText('Incoming'));
+    expect(await screen.findByText('Ngozi Obi')).toBeInTheDocument();
+  });
+});
